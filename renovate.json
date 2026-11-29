@@ -54,11 +54,6 @@
         "@effect/platform-node-shared"
       ],
       "groupName": "Effect"
-    },
-    {
-      "description": "vite-plus and the vite-plus-core alias behind vite must share a version",
-      "matchPackageNames": ["vite-plus", "@voidzero-dev/vite-plus-core"],
-      "groupName": "Vite+"
     }
   ]
 }
