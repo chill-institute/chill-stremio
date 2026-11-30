@@ -2,7 +2,7 @@
 node = "26.13.1"
 pnpm = "12.21.0"
 actionlint = "1.7.12"
-zizmor = "1.32.0"
+zizmor = "1.33.1"
 
 [tasks.setup]
 description = "Install locked dependencies, pinned Web client, browser and fixture media"
