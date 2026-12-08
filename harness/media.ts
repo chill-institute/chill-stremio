@@ -40,9 +40,11 @@ export async function generateMedia(
       await rename(target, backup);
       previous = true;
     } catch (error) {
-      if (
-        !(error instanceof Error && "code" in error && error.code === "ENOENT")
-      )
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT"
+      ))
         throw error;
     }
     try {
