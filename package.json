@@ -41,7 +41,7 @@
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
     "@types/stremio-addon-sdk": "1.6.12",
     "sharp": "0.35.6",
