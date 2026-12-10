@@ -34,8 +34,8 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
     "@chill-institute/contracts": "3.8.0",
-    "@connectrpc/connect": "2.3.0",
-    "@connectrpc/connect-web": "2.3.0",
+    "@connectrpc/connect": "2.3.2",
+    "@connectrpc/connect-web": "2.3.2",
     "effect": "4.2.1",
     "stremio-addon-sdk": "1.6.10"
   },
