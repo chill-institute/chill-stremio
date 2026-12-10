@@ -33,17 +33,17 @@ mise run fixture:smoke
 
 ## Proof map
 
-| Change                                           | Check                                                                                | Runs                               |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------- |
-| Docs, config, workflows, logic                   | `mise run verify`                                                                    | local, `verify.yml`                |
-| Release rules                                    | `npm ci --prefix .github/release --ignore-scripts && node .github/release/smoke.mjs` | local, `verify.yml`                |
-| [Web harness](./docs/harness.md), media, Web pin | `mise run fixture:smoke`; `mise run hls:smoke`                                       | local, manual `playback.yml`       |
-| [Local adapter](./docs/adapter.md)               | `mise run adapter:smoke`                                                             | local, manual `playback.yml`       |
-| Hosted service                                   | `mise run hosted:smoke`, then [image checks](./docs/hosted.md#release)               | local, manual CI, publish          |
-| [Native desktop](./docs/native-desktop.md)       | `mise run native:desktop:probe [hosted\|hosted-hls]`                                 | Linux, manual `native-desktop.yml` |
-| [Android TV](./docs/native-android.md)           | `mise run native:android:probe`; `native:android:account`                            | Linux host with KVM                |
-| Live put.io, production Engine                   | [live lanes](./docs/live.md#lanes)                                                   | designated accounts                |
-| Release and deploy                               | [release and rollback](./docs/hosted.md#release)                                     | CI; publish is manual              |
+| Change                                           | Check                                                                  | Runs                               |
+| ------------------------------------------------ | ---------------------------------------------------------------------- | ---------------------------------- |
+| Docs, config, workflows, logic                   | `mise run verify`                                                      | local, `verify.yml`                |
+| Release config                                   | Verify's `Check release config` step                                   | `verify.yml`                       |
+| [Web harness](./docs/harness.md), media, Web pin | `mise run fixture:smoke`; `mise run hls:smoke`                         | local, manual `playback.yml`       |
+| [Local adapter](./docs/adapter.md)               | `mise run adapter:smoke`                                               | local, manual `playback.yml`       |
+| Hosted service                                   | `mise run hosted:smoke`, then [image checks](./docs/hosted.md#release) | local, manual CI, publish          |
+| [Native desktop](./docs/native-desktop.md)       | `mise run native:desktop:probe [hosted\|hosted-hls]`                   | Linux, manual `native-desktop.yml` |
+| [Android TV](./docs/native-android.md)           | `mise run native:android:probe`; `native:android:account`              | Linux host with KVM                |
+| Live put.io, production Engine                   | [live lanes](./docs/live.md#lanes)                                     | designated accounts                |
+| Release and deploy                               | [release and rollback](./docs/hosted.md#release)                       | CI; publish is manual              |
 
 Gaps:
 
