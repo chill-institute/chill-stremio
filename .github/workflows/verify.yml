@@ -25,15 +25,15 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - run: pnpm install --frozen-lockfile
       - run: mise run verify
-      - name: Install locked semantic-release
-        run: npm ci --prefix .github/release --ignore-scripts --no-audit --no-fund
-
-      - name: Smoke-test semantic-release
-        run: node .github/release/smoke.mjs
-
       - name: Clean fixture runtime
         if: always()
         run: mise run cleanup
+
+      - name: Check release config
+        uses: chill-institute/.github/.github/actions/release@93f95c4118f5f25e34ac5c64f98ba3330d15f823 # v1.2.0
+        with:
+          mode: check
+          deps-patch: "true"
 
       - name: Scan pushed range
         if: ${{ !cancelled() }}
@@ -54,22 +54,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26.15.0"
-          package-manager-cache: false
-      - name: Install locked semantic-release
-        run: npm ci --prefix .github/release --ignore-scripts --no-audit --no-fund
-      - name: Mint a chill-ci token
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - name: Tag and release
+        uses: chill-institute/.github/.github/actions/release@93f95c4118f5f25e34ac5c64f98ba3330d15f823 # v1.2.0
         with:
           client-id: ${{ vars.CHILL_CI_APP_CLIENT_ID }}
           private-key: ${{ secrets.CHILL_CI_APP_PRIVATE_KEY }}
-          owner: chill-institute
-          repositories: chill-stremio
-          permission-contents: write
-      - name: Tag and release
-        run: node .github/release/release.mjs
-        env:
-          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          deps-patch: "true"

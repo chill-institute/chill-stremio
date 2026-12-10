@@ -14,8 +14,8 @@ then run the [setup and verify commands](./AGENTS.md#setup-and-verify).
 
 ## Delivery
 
-[Release rules](./.releaserc.json) ·
-[release check](./.github/release/smoke.mjs) ·
+[Release config](./.releaserc.json) ·
+[shared release action](https://github.com/chill-institute/.github/tree/main/.github/actions/release) ·
 [publishing and rollback](./docs/hosted.md#release).
 
 Code and docs are [MIT licensed](./LICENSE); dependencies and the
