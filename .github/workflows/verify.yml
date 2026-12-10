@@ -25,15 +25,15 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - run: pnpm install --frozen-lockfile
       - run: mise run verify
+      - name: Clean fixture runtime
+        if: always()
+        run: mise run cleanup
+
       - name: Check release config
         uses: chill-institute/.github/.github/actions/release@93f95c4118f5f25e34ac5c64f98ba3330d15f823 # v1.2.0
         with:
           mode: check
           deps-patch: "true"
-
-      - name: Clean fixture runtime
-        if: always()
-        run: mise run cleanup
 
       - name: Scan pushed range
         if: ${{ !cancelled() }}
