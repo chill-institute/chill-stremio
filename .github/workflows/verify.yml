@@ -30,14 +30,14 @@ jobs:
         run: mise run cleanup
 
       - name: Check release config
-        uses: chill-institute/.github/.github/actions/release@93f95c4118f5f25e34ac5c64f98ba3330d15f823 # v1.2.0
+        uses: chill-institute/.github/.github/actions/release@974c4ccbb0c9bb35a93f1e147fd2862db6ad2adb # v1.2.2
         with:
           mode: check
           deps-patch: "true"
 
       - name: Scan pushed range
         if: ${{ !cancelled() }}
-        uses: chill-institute/.github/.github/actions/scan@f12a948de7e7f1e810df0f21dabe6d016c1edc8b # v1.1.2
+        uses: chill-institute/.github/.github/actions/scan@974c4ccbb0c9bb35a93f1e147fd2862db6ad2adb # v1.2.2
 
   release:
     needs: verify
@@ -55,7 +55,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Tag and release
-        uses: chill-institute/.github/.github/actions/release@93f95c4118f5f25e34ac5c64f98ba3330d15f823 # v1.2.0
+        uses: chill-institute/.github/.github/actions/release@974c4ccbb0c9bb35a93f1e147fd2862db6ad2adb # v1.2.2
         with:
           client-id: ${{ vars.CHILL_CI_APP_CLIENT_ID }}
           private-key: ${{ secrets.CHILL_CI_APP_PRIVATE_KEY }}
