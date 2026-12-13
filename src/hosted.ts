@@ -17,7 +17,7 @@ import {
   type SeasonEpisode,
 } from "./discovery.ts";
 import { DiscoveryDeadline, discoveryEngineLayer } from "./discovery-engine.ts";
-import { engineLayer } from "./engine.ts";
+import { engineLayer, transientEngineCode } from "./engine.ts";
 import { configuredOrigin, hostAuthority } from "./hosts.ts";
 import { createLibrary } from "./library.ts";
 import { manifestDescriptions } from "./manifest-descriptions.ts";
@@ -51,15 +51,8 @@ class HttpFailure extends Error {
 const fail = (code: string): never => {
   throw new HttpFailure(code);
 };
-/** An Engine rate limit, outage, timeout or failed fetch: a later read may pass. */
 const transient = (error: unknown) =>
-  error instanceof HttpFailure &&
-  [
-    "resource_exhausted",
-    "unavailable",
-    "deadline_exceeded",
-    "unknown",
-  ].includes(error.code);
+  error instanceof HttpFailure && transientEngineCode(error.code);
 /** Resolves once the signal aborts. */
 const aborted = (signal: AbortSignal) =>
   new Promise<undefined>((resolve) => {
@@ -610,6 +603,14 @@ export async function startHostedAdapter(options: {
             const { type, id, releaseId } = choice;
             const key = selectionKey(credential, choice);
             let shared = submissions.get(key);
+            if (!shared && continuation !== "0") {
+              response
+                .writeHead(302, {
+                  Location: `${base}/notice/unknown.${hls ? "m3u8" : "mp4"}`,
+                })
+                .end();
+              return;
+            }
             if (!shared) {
               // The submission holds its own unit, so reconnecting clients
               // cannot run more Engine work for a link than its limit.

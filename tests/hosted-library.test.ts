@@ -5,6 +5,7 @@ import { test, vi } from "vite-plus/test";
 import { discoveryTargetId } from "../src/discovery.ts";
 import {
   Rows,
+  Streams,
   decode,
   episodeRows,
   fillWaits,
@@ -24,6 +25,7 @@ import {
   timedEpisodeRows,
   timedMovieRows,
   until,
+  webOrigin,
 } from "./support/hosted-fixture.ts";
 
 // Poll pending playback quickly; its window and continuation limits stay real.
@@ -88,6 +90,27 @@ test("videos already in put.io lead the stream list, outside the release limit",
       { title: "Independent series", year: 2024, season: 1, episode: 2 },
     ]);
     assert.equal(f.state.addCount, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("owned videos play through a search outage without masking authorization errors", async () => {
+  const f = await fixture();
+  try {
+    const list = () => fetch(`${f.base()}/stream/movie/tt1234567.json`);
+    f.state.searchRejection = { status: 503, code: "unavailable" };
+    assert.equal((await list()).status, 503);
+    f.state.ownedVideos = [ownedVideo(77n)];
+    const [video] = await movieRows(f);
+    assert.ok(video);
+    assert.equal(video.name, "Play from put.io");
+    assert.ok((await location(video.url))?.includes("/video-77?"));
+    assert.equal(f.state.addCount, 0);
+    f.state.searchRejection = { status: 401, code: "unauthenticated" };
+    assert.deepEqual(await decode(await list(), Streams), {
+      streams: [{ externalUrl: `${webOrigin}/stremio` }],
+    });
   } finally {
     await f.close();
   }

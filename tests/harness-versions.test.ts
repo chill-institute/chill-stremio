@@ -2,8 +2,13 @@ import { readFileSync } from "node:fs";
 import { test, expect } from "vite-plus/test";
 import { versions } from "../harness/versions.ts";
 
-// Setup refuses to run when an installed package differs from its harness pin,
-// so a dependency update that misses versions.ts breaks publish, not verify.
+test("the browser image matches the Playwright client", () => {
+  const image = readFileSync("Dockerfile", "utf8").match(
+    /^FROM mcr\.microsoft\.com\/playwright:v([\d.]+)-\S+ AS browser$/m,
+  );
+  expect(image?.[1]).toBe(versions.playwright);
+});
+
 test("harness pins match the declared dependency versions", () => {
   const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
     dependencies: Record<string, string>;
