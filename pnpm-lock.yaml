@@ -204,14 +204,14 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
       '@chill-institute/contracts':
-        specifier: 3.8.0
-        version: 3.8.0
+        specifier: 3.8.1
+        version: 3.8.1
       '@connectrpc/connect':
-        specifier: 2.4.0
-        version: 2.4.0(@bufbuild/protobuf@2.17.0)
+        specifier: 2.4.1
+        version: 2.4.1(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect-web':
-        specifier: 2.4.0
-        version: 2.4.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.0(@bufbuild/protobuf@2.17.0))
+        specifier: 2.4.1
+        version: 2.4.1(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.1(@bufbuild/protobuf@2.17.0))
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -270,17 +270,17 @@ packages:
   '@bufbuild/protobuf@2.17.0':
     resolution: {integrity: sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==}
 
-  '@chill-institute/contracts@3.8.0':
-    resolution: {integrity: sha512-pkHCyLJllUZZsnUpJ+0uzHQC5v9WeL2/OqcrNsbme00uA8w/1evI55PtEm3FZT+ekqBZbyG9DKJ8VwNl25TO4A==}
+  '@chill-institute/contracts@3.8.1':
+    resolution: {integrity: sha512-x6d5oifWiFNeuo9U2O3GgiHsFQaOP9xfUG0oY7cTdbpPkigVdkxTQAlTrQqj3E01GDic81eRL78s1O0bg30P4Q==}
 
-  '@connectrpc/connect-web@2.4.0':
-    resolution: {integrity: sha512-RZv4wxlNTkcGwmDUTJMD5U8eCOCtIlyZwlrASqItSMyEwF76yU4+2coqzRfSyFdfXjXh2Stht026QC76v/7QlA==}
+  '@connectrpc/connect-web@2.4.1':
+    resolution: {integrity: sha512-qN6zu6WfL4rGUf+1EoMzU+TwV8UlBq2HDhXw/5DKAzmTQn1uLcPWBH29gi1wfB7Q17Yu3Lj+fAPXkjw6dsvD2Q==}
     peerDependencies:
       '@bufbuild/protobuf': ^2.7.0
-      '@connectrpc/connect': 2.4.0
+      '@connectrpc/connect': 2.4.1
 
-  '@connectrpc/connect@2.4.0':
-    resolution: {integrity: sha512-Ta/h9usgJ0HIY77QjbDQvclu/m7amLJKEKoNulrvF5e6ocxClQXpy6byeSOWwcodSFi6a4CSSz3Edup4FcOEQg==}
+  '@connectrpc/connect@2.4.1':
+    resolution: {integrity: sha512-Ks663P4Zr4+VEkiw5MNW0egdpZ7u6XBN2SIeWilzQr83/wgoxc4N2tILJhFdj7HH4i3XfrTZwvkK9OTiiuk7RA==}
     peerDependencies:
       '@bufbuild/protobuf': ^2.7.0
 
@@ -2016,16 +2016,16 @@ snapshots:
 
   '@bufbuild/protobuf@2.17.0': {}
 
-  '@chill-institute/contracts@3.8.0':
+  '@chill-institute/contracts@3.8.1':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 
-  '@connectrpc/connect-web@2.4.0(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.0(@bufbuild/protobuf@2.17.0))':
+  '@connectrpc/connect-web@2.4.1(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.1(@bufbuild/protobuf@2.17.0))':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
-      '@connectrpc/connect': 2.4.0(@bufbuild/protobuf@2.17.0)
+      '@connectrpc/connect': 2.4.1(@bufbuild/protobuf@2.17.0)
 
-  '@connectrpc/connect@2.4.0(@bufbuild/protobuf@2.17.0)':
+  '@connectrpc/connect@2.4.1(@bufbuild/protobuf@2.17.0)':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 
