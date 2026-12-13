@@ -1,4 +1,4 @@
-import { Clock, Effect, Fiber, Option } from "effect";
+import { Clock, Effect, Fiber, Option, Result } from "effect";
 import type { Stream } from "stremio-addon-sdk";
 import {
   AcquisitionEngine,
@@ -15,7 +15,7 @@ import {
   type SeasonEpisode,
 } from "./discovery.ts";
 import { responseReserveMs } from "./discovery-engine.ts";
-import { EngineError } from "./engine.ts";
+import { EngineError, transientEngineCode } from "./engine.ts";
 import {
   createLibrary,
   filePlayback,
@@ -100,7 +100,14 @@ export function createSelection(options: { base: string }) {
           Effect.forkChild,
         )
       : undefined;
-    const releases = yield* discovery.releases(target, subject);
+    const search = yield* Effect.result(discovery.releases(target, subject));
+    if (
+      Result.isFailure(search) &&
+      (!(search.failure instanceof EngineError) ||
+        !transientEngineCode(search.failure.code) ||
+        !owned)
+    )
+      return yield* search.failure;
     const [videos, pack] = yield* Effect.all(
       [
         withinGrace(owned, startedAt, lookupFloorMs),
@@ -108,20 +115,25 @@ export function createSelection(options: { base: string }) {
       ],
       { concurrency: "unbounded" },
     );
+    if (Result.isFailure(search) && !videos?.length)
+      return yield* search.failure;
+    const releases = Result.isSuccess(search) ? search.success : [];
     const rows: Stream[] = (videos ?? []).map((video) => ({
       name: "Play from put.io",
       title: video.name,
       url: play(`${ownedPrefix}${video.id}`),
       behaviorHints: { notWebReady: false },
     }));
-    for (const release of releases.slice(0, 100))
+    for (const release of releases
+      .filter(({ id }) => id !== pack?.id)
+      .slice(0, 100))
       rows.push({
         name: "Download to put.io",
         title: `${release.title}\n${releaseDescription(release)}`,
         url: play(release.id),
         behaviorHints: { notWebReady: false },
       });
-    if (pack && !releases.some((release) => release.id === pack.id)) {
+    if (pack) {
       const details = [pack.resolution, pack.codec, pack.quality]
         .filter(Boolean)
         .join(" ");

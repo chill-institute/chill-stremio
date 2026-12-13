@@ -51,13 +51,6 @@ test("an episode lists Engine's season pack after its releases", async () => {
       (await episodeRows(f))[1]?.title,
       "Season 1 pack\nFixture · 5 seeders · 2.00 GiB",
     );
-    f.state.seasonPack = { ...seasonPack, id: "fixture-release" };
-    assert.deepEqual(
-      (await episodeRows(f)).map(({ name }) => name),
-      ["Download to put.io"],
-      "A pack Search already lists appears once",
-    );
-    f.state.seasonPack = seasonPack;
     f.state.extraReleases = 100;
     const capped = await episodeRows(f);
     assert.equal(capped.length, 101, "100 episode releases and the pack");
@@ -67,6 +60,31 @@ test("an episode lists Engine's season pack after its releases", async () => {
     await f.close();
   }
 });
+
+for (const [position, id] of [
+  [1, "fixture-release"],
+  [101, "fixture-release-99"],
+] as const) {
+  test(`a pack at search position ${position} plays the requested episode once`, async () => {
+    const f = await fixture();
+    try {
+      f.state.seasonPack = { ...seasonPack, id };
+      f.state.extraReleases = 100;
+      f.state.folders.set(20n, packEpisodes);
+      const rows = await episodeRows(f);
+      const pack = rows.at(-1);
+      assert.ok(pack);
+      assert.ok((await location(pack.url))?.includes("/video-22?"));
+      assert.equal(f.state.addCount, 1);
+      assert.equal(rows.length, 101);
+      assert.equal(pack.name, "Download season to put.io");
+      assert.equal(rows.filter((row) => row.name === pack.name).length, 1);
+      assert.ok(!rows.some((row) => row.url.endsWith(`/${id}.m3u8`)));
+    } finally {
+      await f.close();
+    }
+  });
+}
 
 test("an episode leaves out releases parsed as other episodes, which its play URLs still select", async () => {
   const f = await fixture();

@@ -112,6 +112,7 @@ export async function fixture(
     seasonPack: undefined as
       | { id: string; resolution: string; codec: string; quality: string }
       | undefined,
+    searchRejection: undefined as { status: number; code: string } | undefined,
     seasonRejection: undefined as { status: number; code: string } | undefined,
     stallSeasonPack: false,
     seasonDelayMs: 0,
@@ -336,6 +337,14 @@ export async function fixture(
           return;
         }
         case "Search": {
+          if (state.searchRejection) {
+            error(
+              response,
+              state.searchRejection.status,
+              state.searchRejection.code,
+            );
+            return;
+          }
           const { query } = fromJsonString(proto.UserSearchRequestSchema, json);
           searches.push(query);
           await hold();

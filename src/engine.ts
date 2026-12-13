@@ -17,6 +17,14 @@ const EngineReason = Schema.Literals([
   "invalid_transfer_url",
 ]);
 
+export const transientEngineCode = (code: string) =>
+  [
+    "resource_exhausted",
+    "unavailable",
+    "deadline_exceeded",
+    "unknown",
+  ].includes(code);
+
 export class EngineError extends Schema.TaggedError<EngineError>()(
   "EngineError",
   {

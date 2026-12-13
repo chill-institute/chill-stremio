@@ -12,6 +12,7 @@ import {
   credential,
   decode,
   fixture,
+  location,
   otherCredential,
   ownerCredential,
   rawStatus,
@@ -865,8 +866,7 @@ test("Engine refusals that leave no transfer play the clip that explains them", 
     }
 });
 
-test("an HLS selection outlasting its window continues at its URL with one submission", async () => {
-  const f = await fixture();
+async function delayedSelection(f: Awaited<ReturnType<typeof fixture>>) {
   // Fake request windows, Engine latency and the wall clock Engine deadlines
   // read; sockets stay real.
   vi.useFakeTimers({
@@ -879,24 +879,55 @@ test("an HLS selection outlasting its window continues at its URL with one submi
       await sleep(5);
     }
   };
-  try {
-    f.state.transferFinished = false;
-    // Finding the movie and its release take most of the 25-second HLS
-    // window; Engine's shared add takes 15 seconds more.
-    f.state.delayMs = { GetMovies: 9_000, Search: 9_000, AddTransfer: 15_000 };
-    const url = `${f.base()}/play/movie/tt1234567/fixture-release.m3u8`;
-    const first = fetch(url, { redirect: "manual" });
-    for (const [calls, ms] of [
-      [1, 9_000],
-      [2, 9_000],
-      [3, 7_000],
-    ] as const) {
-      await reached(() => f.state.heldCalls === calls);
-      await vi.advanceTimersByTimeAsync(ms);
+  f.state.transferFinished = false;
+  // Finding the movie and its release take most of the 25-second HLS
+  // window; Engine's shared add takes 15 seconds more.
+  f.state.delayMs = { GetMovies: 9_000, Search: 9_000, AddTransfer: 15_000 };
+  const url = `${f.base()}/play/movie/tt1234567/fixture-release.m3u8`;
+  const first = fetch(url, { redirect: "manual" });
+  for (const [calls, ms] of [
+    [1, 9_000],
+    [2, 9_000],
+    [3, 7_000],
+  ] as const) {
+    await reached(() => f.state.heldCalls === calls);
+    await vi.advanceTimersByTimeAsync(ms);
+  }
+  const continued = await first;
+  assert.equal(continued.status, 302);
+  assert.equal(continued.headers.get("location"), `${url}?wait=1`);
+  return { url, continued: continued.headers.get("location") };
+}
+
+for (const loss of ["expiry", "restart"]) {
+  test(`a lost add response followed by ${loss} cannot resubmit a continuation`, async () => {
+    const f = await fixture();
+    try {
+      f.state.loseTransferResponse = true;
+      const { url, continued } = await delayedSelection(f);
+      assert.ok(continued);
+      f.state.delayMs = {};
+      await vi.advanceTimersByTimeAsync(8_000);
+      const unknown = () => `${f.base()}/notice/unknown.m3u8`;
+      assert.equal(await location(continued), unknown());
+      if (loss === "restart") await f.restart();
+      else await vi.advanceTimersByTimeAsync(61_000);
+      const resume = continued.replace(new URL(url).origin, f.origin);
+      assert.equal(await location(resume), unknown());
+      assert.equal(f.state.addCount, 1);
+      await location(url.replace(new URL(url).origin, f.origin));
+      assert.equal(f.state.addCount, 2);
+    } finally {
+      vi.useRealTimers();
+      await f.close();
     }
-    const continued = await first;
-    assert.equal(continued.status, 302);
-    assert.equal(continued.headers.get("location"), `${url}?wait=1`);
+  });
+}
+
+test("an HLS selection outlasting its window continues at its URL with one submission", async () => {
+  const f = await fixture();
+  try {
+    const { url } = await delayedSelection(f);
     let responded = false;
     const second = fetch(`${url}?wait=1`, { redirect: "manual" }).then(
       (response) => {
