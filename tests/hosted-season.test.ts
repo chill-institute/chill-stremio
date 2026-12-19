@@ -16,7 +16,6 @@ import {
   until,
 } from "./support/hosted-fixture.ts";
 
-// Poll pending playback quickly; its window and continuation limits stay real.
 vi.mock("../src/playback-wait.ts", async (original) => {
   const actual = await original<typeof import("../src/playback-wait.ts")>();
   return {
@@ -146,7 +145,6 @@ test("a season lookup slower than the episode search still lists its pack", asyn
   const f = await fixture();
   try {
     f.state.seasonPack = seasonPack;
-    // The pack answers after the search, but before the grace that follows it ends.
     f.state.engineDelayMs = 500;
     f.state.seasonDelayMs = 750;
     assert.deepEqual((await timedEpisodeRows(f)).names, [
@@ -162,7 +160,6 @@ test("a cold season lookup still lists its pack within five seconds of the reque
   const f = await fixture();
   try {
     f.state.seasonPack = seasonPack;
-    // Search answers at once; Engine's cold season lookup takes four seconds.
     f.state.seasonDelayMs = 4_000;
     const cold = await timedEpisodeRows(f);
     assert.deepEqual(cold.names, [
@@ -235,7 +232,6 @@ test("a season pack put.io is still completing waits for its files instead of pl
   const f = await fixture();
   try {
     f.state.seasonPack = seasonPack;
-    // put.io names the download's folder before it moves the files in.
     f.state.transferStatus = "COMPLETING";
     f.state.folders.set(20n, []);
     let responded = false;
@@ -260,7 +256,6 @@ test("a finished download waits while put.io has not typed its videos yet", asyn
   const f = await fixture();
   try {
     f.state.seasonPack = seasonPack;
-    // put.io types a new file as a plain file for its first seconds.
     f.state.folders.set(
       20n,
       packEpisodes.map((file) => ({ ...file, fileType: "FILE" })),

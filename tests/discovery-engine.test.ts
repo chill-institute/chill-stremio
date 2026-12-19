@@ -107,7 +107,6 @@ async function withTimeoutRecorder(
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
-  // Freeze the wall clock so the remaining time is exact; sockets stay real.
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     await run(`http://127.0.0.1:${address.port}`, timeouts);

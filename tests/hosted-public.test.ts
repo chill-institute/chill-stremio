@@ -360,7 +360,6 @@ test("public check redacts credential material an endpoint echoes back", async (
       );
       return;
     }
-    // A non-JSON personal manifest puts the echoed credential into the parse error.
     response.end(request.url?.slice("/s/".length) ?? "");
   });
   const origin = await listen(echo);

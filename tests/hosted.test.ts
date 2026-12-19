@@ -24,7 +24,6 @@ import {
   webOrigin,
 } from "./support/hosted-fixture.ts";
 
-// Poll pending playback quickly; its window and continuation limits stay real.
 vi.mock("../src/playback-wait.ts", async (original) => {
   const actual = await original<typeof import("../src/playback-wait.ts")>();
   return {
@@ -257,7 +256,6 @@ test("hosted protocol configuration and malformed routes stay within their crede
 
 test("a stalled protocol response times out once and the server remains usable", async () => {
   const f = await fixture();
-  // Fake only the request deadline timers; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     f.state.stallMovies = true;
@@ -288,7 +286,6 @@ test("liveness, HEAD and OPTIONS answer while stalled requests fill the process"
   const catalog = (link: string) =>
     fetch(`${f.base(link)}/catalog/movie/discover-movies.json`);
   const stalled: Promise<Response>[] = [];
-  // Fake only the request deadline timers; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     f.state.stallMovies = true;
@@ -337,7 +334,6 @@ test("one add-on link holds at most 16 requests while other links and status cli
     f.calls.filter(({ method }) => method === "GetMovies").length;
   const sent: Promise<Response>[] = [];
   const answered: Response[] = [];
-  // Fake only the request deadline timers; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     f.state.stallMovies = true;
@@ -410,7 +406,6 @@ test("a selection keeps a unit of its link until its submission settles", async 
     await response.arrayBuffer();
     return response.status;
   };
-  // The link admits its manifest only while it holds fewer than 16 units.
   const admitted = async (message: string) => {
     const deadline = Date.now() + 2_000;
     while ((await manifest()) !== 200) {
@@ -423,7 +418,6 @@ test("a selection keeps a unit of its link until its submission settles", async 
   const stalled: Promise<Response>[] = [];
   try {
     const url = await releaseSelection(f);
-    // Fake request deadlines and Engine latency; sockets stay real.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     f.state.engineDelayMs = 6_000;
     const client = new AbortController();
@@ -567,7 +561,6 @@ test("a slow submission still redirects its pending download before the request 
   try {
     f.state.transferFinished = false;
     const url = await releaseSelection(f);
-    // Fake request deadlines and Engine latency; sockets stay real.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     f.state.engineDelayMs = 6_000;
     let responded = false;
@@ -575,8 +568,6 @@ test("a slow submission still redirects its pending download before the request 
       responded = true;
       return response;
     });
-    // Search, AddTransfer and each GetTransfer take one step; the 25-second
-    // HLS window ends during the fifth, the response deadline during the sixth.
     for (let step = 1; ; step++) {
       while (f.state.heldCalls < step && !responded) await sleep(5);
       if (responded) break;
@@ -741,7 +732,6 @@ test("a download with too many folders to list asks for a file choice", async ()
 
 test("a download too slow to list asks for a file choice", async () => {
   const f = await fixture();
-  // Fake the listing limit and Engine latency; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     f.state.engineDelayMs = 6_000;
@@ -753,8 +743,6 @@ test("a download too slow to list asks for a file choice", async () => {
       responded = true;
       return response;
     });
-    // GetTransfer and each GetFolder take one step; the ten-second listing
-    // limit ends during the second GetFolder.
     for (let step = 1; ; step++) {
       while (f.state.heldCalls < step && !responded) await sleep(5);
       if (responded) break;
@@ -825,7 +813,6 @@ test("Engine refusals that leave no transfer play the clip that explains them", 
       engineCode: "invalid_transfer_url",
       clip: "release-unavailable",
     },
-    // put.io may refuse a release the account already holds.
     {
       status: 400,
       code: "failed_precondition",
@@ -841,7 +828,6 @@ test("Engine refusals that leave no transfer play the clip that explains them", 
   ];
   for (const { engineCode, clip, ...rejection } of cases)
     for (const sent of [engineCode, undefined]) {
-      // A fresh server, since identical selections share one submission.
       const f = await fixture();
       try {
         f.state.addRejection = { ...rejection, engineCode: sent };
@@ -867,12 +853,9 @@ test("Engine refusals that leave no transfer play the clip that explains them", 
 });
 
 async function delayedSelection(f: Awaited<ReturnType<typeof fixture>>) {
-  // Fake request windows, Engine latency and the wall clock Engine deadlines
-  // read; sockets stay real.
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
   });
-  // Real time bounds each wait; the faked `Date` cannot.
   const reached = async (condition: () => boolean) => {
     for (let tries = 0; !condition(); tries++) {
       assert.ok(tries < 400, "condition not reached");
@@ -880,8 +863,6 @@ async function delayedSelection(f: Awaited<ReturnType<typeof fixture>>) {
     }
   };
   f.state.transferFinished = false;
-  // Finding the movie and its release take most of the 25-second HLS
-  // window; Engine's shared add takes 15 seconds more.
   f.state.delayMs = { GetMovies: 9_000, Search: 9_000, AddTransfer: 15_000 };
   const url = `${f.base()}/play/movie/tt1234567/fixture-release.m3u8`;
   const first = fetch(url, { redirect: "manual" });
@@ -939,8 +920,6 @@ test("an HLS selection outlasting its window continues at its URL with one submi
     const reads = () =>
       f.calls.filter(({ method }) => method === "GetTransfer").length;
     assert.equal(reads(), 0, "The add is still in flight");
-    // The add answers eight seconds in; the download is still pending when
-    // the second window ends.
     for (let elapsed = 0; !responded; elapsed += 1_000) {
       assert.ok(elapsed < 30_000, "the continuation never answered");
       await vi.advanceTimersByTimeAsync(1_000);
@@ -971,7 +950,6 @@ test("a submission that fails after its client left is tried again", async () =>
     await assert.rejects(
       fetch(url, { redirect: "manual", signal: AbortSignal.timeout(100) }),
     );
-    // The submission fails after its only client disconnected.
     await sleep(500);
     assert.equal(lookups(), 1);
     const again = await fetch(url, { redirect: "manual" });
@@ -1011,7 +989,6 @@ test("capacity pressure keeps a running submission for its continuation", async 
     }
     const continued = await first;
     assert.equal(continued.headers.get("location"), `${url}?wait=1`);
-    // Other selections fill the shared-submission memory while the add runs.
     f.state.delayMs = {};
     f.state.transferFinished = true;
     for (let n = 0; n < 256; n++)
@@ -1086,7 +1063,6 @@ test("status clips play from their credential path without reaching Engine", asy
 
 test("a long-pending HLS selection shows the pending clip and waits again when reselected", async () => {
   const f = await fixture({ selectionPendingMs: 40_000 });
-  // Fake request windows and the pending clock; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   try {
     f.state.transferFinished = false;
@@ -1422,7 +1398,6 @@ test("a stream listing for a catalog IMDb movie reads the movie catalog once", a
 
 test("release searches tell Engine the time left before their route's deadline", async () => {
   const f = await fixture();
-  // Freeze the wall clock so Engine time is exact; sockets and timers stay real.
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     const searchTimeout = async (path: string, slowMethod: string) => {
@@ -1433,12 +1408,10 @@ test("release searches tell Engine the time left before their route's deadline",
       ).arrayBuffer();
       return f.calls.find(({ method }) => method === "Search")?.timeout;
     };
-    // A listing searches within the request's ten seconds.
     assert.equal(
       await searchTimeout("/stream/movie/tt1234567.json", "GetMovies"),
       "8500",
     );
-    // A selection searches within its own budget, not the request's ...
     assert.equal(
       await searchTimeout(
         "/play/movie/tt1234567/fixture-release.m3u8",
@@ -1446,7 +1419,6 @@ test("release searches tell Engine the time left before their route's deadline",
       ),
       "9500",
     );
-    // ... and within the ten seconds allowed for finding its release.
     assert.equal(
       await searchTimeout(
         `/play/series/${encodeURIComponent("chill:episode:tt7654321:1:2")}/fixture-release.m3u8`,
@@ -1461,9 +1433,7 @@ test("release searches tell Engine the time left before their route's deadline",
 });
 
 test("selections always wait for Engine's shared add", async () => {
-  // Freeze the wall clock so Engine time is exact; sockets and timers stay real.
   vi.useFakeTimers({ toFake: ["Date"] });
-  // Each selection gets its own server, since identical selections share one submission.
   const addTimeout = async (
     path: string,
     elapsedMs: Partial<Record<string, number>>,
@@ -1480,13 +1450,10 @@ test("selections always wait for Engine's shared add", async () => {
     }
   };
   try {
-    // Engine keeps a shared add running for 20 seconds after its caller leaves.
     assert.equal(
       await addTimeout("/play/movie/tt1234567/fixture-release.mp4", {}),
       "21000",
     );
-    // Nor does an HLS selection's 25-second window cut it short after finding
-    // the movie and its release take nearly their whole budgets.
     assert.equal(
       await addTimeout("/play/movie/tt1234567/fixture-release.m3u8", {
         GetMovies: 9_900,

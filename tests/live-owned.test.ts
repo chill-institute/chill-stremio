@@ -27,7 +27,6 @@ import { versions } from "../harness/versions.ts";
 import { startHostedAdapter } from "../src/hosted.ts";
 import { statusMediaKinds, statusPlaylist } from "../src/status-media.ts";
 
-// Short windows and polls; the adapter's continuation limit stays real.
 vi.mock("../src/playback-wait.ts", async (original) => {
   const actual = await original<typeof import("../src/playback-wait.ts")>();
   return {
@@ -43,28 +42,6 @@ const sourceBytes = 1234;
 const convertBytes = 1300;
 const mib = 1024 * 1024;
 
-/**
- * How put.io and Engine treat the convert step's Matroska upload:
- * - `converts`: queued, converted, then streamed
- * - `not-required`: streamed as uploaded
- * - `read-only`: the first stream listing starts its conversion
- * - `selection`: Engine refuses to start the conversion
- * - `not-started`: Engine accepts, but put.io never starts
- * - `timeout`: put.io keeps converting
- * - `error`: put.io's conversion fails
- * - `listed-late`: the library lists the converted video only once put.io
- *   has reported it completed twice
- * - `finishes-unseen`: put.io finishes between a poll's MP4 read and its
- *   stream list read
- * - `finishes-held`: put.io converts while the adapter holds the selection,
- *   one step for each Engine read
- * - `held-other-file`: as `finishes-held`, but Engine's playlist for the
- *   converted video is another file's
- * - `plays-elsewhere`, `plays-mp4`, `plays-other-file`: Engine's playlist for
- *   the converted video is outside the media origin, not HLS, or another file's
- * - `plays-new-playlist`: each Engine read of the converted video names a new
- *   playlist
- */
 type ConvertMode =
   | "converts"
   | "not-required"
@@ -85,10 +62,8 @@ type ConvertMode =
 function fakePutio(
   convert?: ConvertMode,
   outputBytes = 2 * mib,
-  /** Whether an upload's local source exists when put.io receives it. */
   exists: (path: string) => boolean = () => true,
 ) {
-  // Parent folder by file ID; 0 is the account root.
   const files = new Map<
     number,
     { name: string; parent: number; fileType: "FOLDER" | "VIDEO" }
@@ -103,11 +78,8 @@ function fakePutio(
     mediaType?: string;
     present: boolean;
   }[] = [];
-  // Uploads put.io streams only after converting them.
   const matroska = new Set<number>();
-  // Each conversion's step in `script`; a status read moves it on.
   const converting = new Map<number, number>();
-  // MP4 reads that reported COMPLETED, by file.
   const completedReads = new Map<number, number>();
   const script: readonly Mp4Status[] =
     convert === "timeout"
@@ -196,9 +168,7 @@ async function fakeEngine(
 ) {
   let episodeLookups = 0;
   let playlists = 0;
-  // File IDs StartPlaybackConversion was asked to convert, in order.
   const conversions: number[] = [];
-  /** The converted upload's playlist, or the wrong one a `plays-` mode names. */
   const convertedUrl = (fileId: bigint) => {
     switch (convert) {
       case "plays-elsewhere":
@@ -347,7 +317,6 @@ async function fakeEngine(
             season === ownedEpisode.season &&
             episode === ownedEpisode.episode &&
             mode !== "episode-never-listed" &&
-            // Indexed only by the second lookup.
             (mode !== "episode-late" || ++episodeLookups > 1)
           )
             videos = owned(ownedEpisode.fileName);
@@ -379,7 +348,6 @@ async function fakeEngine(
               step !== undefined
             )
               putio.converting.set(id, step + 1);
-            // put.io's HLS answers conversion required until it converts.
             const status = putio.status(id);
             if (status === "NOT_AVAILABLE" || status === "IN_QUEUE") {
               response.end(
@@ -629,19 +597,16 @@ const Receipt = Schema.fromJsonString(
 async function runLane(
   mode: Mode,
   options: {
-    /** Frames each decode reports, or a function of the decoded URL. */
     frames?: number | ((url: string) => number);
     reservedBytes?: number;
     provider?: (provider: OwnedProvider) => OwnedProvider;
     web?: OwnedOptions["web"];
     convert?: ConvertMode;
-    /** The size put.io reports for its MP4 of the Matroska upload. */
     outputBytes?: number;
     convertSource?: OwnedConvert["source"];
   } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "live-owned-"));
-  // Local upload sources that exist right now.
   const local = new Set(["movie.mp4"]);
   const putio = fakePutio(options.convert, options.outputBytes, (path) =>
     local.has(path),
@@ -688,7 +653,6 @@ async function runLane(
         ledgerDirectory: async () => directory,
         provider: options.provider?.(putio.provider) ?? putio.provider,
         source: Effect.succeed({ path: "movie.mp4", bytes: sourceBytes }),
-        // Any URL decodes, so only the lane's own checks can refuse one.
         decode: (url) =>
           Effect.sync(() => {
             decoded.push(url);
@@ -832,7 +796,6 @@ for (const failure of [
     assert.ok(Exit.isFailure(run.exit));
     assert.equal(run.receipt.status, "failed");
     assert.equal(run.receipt.proof.failureStage, failure.stage);
-    // A video put.io keeps preparing holds the selection to its last redirect.
     assert.equal(run.receipt.proof.redirects, failure.redirects);
     assert.equal(
       run.receipt.proof.uploadFileType,
@@ -913,10 +876,6 @@ test("an episode put.io indexes late is listed on a later poll", async () => {
   assertCleaned(run);
 });
 
-/**
- * Fails the lane's reads of one stream list at these 1-based positions: an odd
- * one never answers, an even one answers a body that is not JSON.
- */
 function failingLists(path: string, positions: readonly number[]) {
   const original = globalThis.fetch;
   let reads = 0;
@@ -985,7 +944,6 @@ function fakeWeb(
 
 test("the Stremio Web step plays the listed movie row and keeps the receipt private", async () => {
   const browser = fakeWeb((input) => {
-    // Fields the receipt does not name stay out of it.
     const played = { ...webProof, mediaUrl: input.selectedUrl };
     return played;
   });
@@ -1086,10 +1044,6 @@ const convertProof = (run: Awaited<ReturnType<typeof runLane>>) => {
   return convert;
 };
 
-/**
- * The adapter's StartPlaybackConversion calls: none, one, or, while it holds
- * the selection, one for each read that finds the conversion still queued.
- */
 const assertConversions = (
   conversions: readonly number[],
   expected: "none" | "once" | "each read",
@@ -1116,7 +1070,6 @@ test("a library Matroska upload starts converting when its Convert row is select
   const run = await runLane("playable", { convert: "converts" });
   assert.ok(Exit.isSuccess(run.exit));
   assert.equal(run.receipt.status, "passed");
-  // Only the selection asks, and put.io queues the conversion while it waits.
   assertConversions(run.conversions, "each read");
   const reservation = {
     creations: 5,
@@ -1148,9 +1101,6 @@ test("a library Matroska upload starts converting when its Convert row is select
   });
   assert.equal(convert.started?.status, "IN_QUEUE");
   assert.equal(convert.started?.readErrors, 0);
-  // The fake Engine answers a queued upload as conversion required, so the
-  // library offers Convert, and a converting one as pending, so it lists the
-  // preparing row.
   assert.deepEqual(convert.wait?.reads, {
     IN_QUEUE: { convert: 1, preparing: 0, empty: 0, other: 0 },
     CONVERTING: { convert: 0, preparing: 1, empty: 0, other: 0 },
@@ -1266,7 +1216,6 @@ test("a converted video that decodes no frames fails", async () => {
 const libraryList = `/stream/movie/${encodeURIComponent(`chill:file:${libraryId}`)}.json`;
 
 test("library stream list reads that fail while put.io converts are skipped unless three fail in a row", async () => {
-  // The first read lists the Convert row; the wait's polls follow.
   for (const failure of [
     { positions: [2, 3], status: "passed", polls: 3 },
     { positions: [2, 3, 4], status: "failed", polls: 3 },
@@ -1293,7 +1242,6 @@ test("a library upload put.io converts while the adapter holds its selection pla
   const run = await runLane("playable", { convert: "finishes-held" });
   assert.ok(Exit.isSuccess(run.exit));
   assert.equal(run.receipt.status, "passed");
-  // The first read and the two that find the conversion queued ask for it.
   assert.deepEqual(run.conversions, [libraryId, libraryId, libraryId]);
   const convert = convertProof(run);
   assert.deepEqual(convert.selection, {
@@ -1324,11 +1272,6 @@ test("a held selection that plays another file's playlist fails at the selection
   assertPrivateReceipt(run.receiptText);
 });
 
-/**
- * Fails the probe's MP4 reads at these 1-based positions with `code`. In the
- * converts mode reads 1 and 2 precede the selection and 3 waits for put.io to
- * start; a failed read leaves the fake's script where it was.
- */
 const failingReads =
   (positions: readonly number[], code: Mp4StatusFailure["code"]) =>
   (provider: OwnedProvider): OwnedProvider => {
@@ -1347,7 +1290,6 @@ const failingReads =
 test("MP4 reads that fail while put.io converts are retried unless three fail in a row", async () => {
   const run = await runLane("playable", {
     convert: "converts",
-    // One wait for the start, two library polls, then the final read.
     provider: failingReads([3, 5, 6, 10], "mp4_request"),
   });
   assert.equal(run.receipt.status, "passed");

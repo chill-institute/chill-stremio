@@ -26,7 +26,6 @@ export const credential = () =>
   `v4.local.${randomBytes(300).toString("base64url")}`;
 export const ownerCredential = credential();
 export const otherCredential = credential();
-// More accepted links, so stalled requests can fill the whole process.
 export const spareCredentials = [credential(), credential()];
 export const target = discoveryTargetId({ kind: "movie", id: "fixture-film" });
 export const episodeTarget = discoveryTargetId({
@@ -95,7 +94,6 @@ export async function fixture(
     transferFinished: true,
     transferStatus: undefined as string | undefined,
     singleFile: false,
-    // Folder listings that replace or add to the defaults, by folder ID.
     folders: new Map<
       bigint,
       {
@@ -117,44 +115,31 @@ export async function fixture(
     stallSeasonPack: false,
     seasonDelayMs: 0,
     abandonedSeasonLookups: 0,
-    // Videos FindOwnedVideos returns; each one also resolves for playback.
     ownedVideos: [] as { id: bigint; name: string; fileType?: string }[],
     ownedRejection: undefined as { status: number; code: string } | undefined,
     ownedDelayMs: 0,
     playbackPending: false,
-    // ResolvePlayback answers that put.io must convert the video first.
     playbackConvertible: false,
-    // ResolvePlayback answers unavailable for a reason other than conversion.
     playbackUnavailable: false,
     conversionResult: "pending" as "pending" | "unavailable",
-    // An accepted conversion leaves the video pending, as put.io converting
-    // it would.
     conversionStarts: false,
     conversionRejection: undefined as
       | { status: number; code: string }
       | undefined,
-    // File IDs StartPlaybackConversion was asked to convert, in order.
     conversions: [] as bigint[],
-    // File IDs ResolvePlayback was asked to resolve, in order.
     resolved: [] as bigint[],
     rejection: undefined as { status: number; code: string } | undefined,
-    // Engine closes each connection without answering.
     dropConnections: false,
-    // An AddTransfer refusal and the stable code Engine sends with it.
     addRejection: undefined as
       | { status: number; code: string; engineCode?: string }
       | undefined,
-    // Engine latency by method on the global clock, which tests may fake.
     delayMs: {} as Partial<Record<string, number>>,
-    // Wall-clock time a method takes, for tests that fake `Date`.
     elapsedMs: {} as Partial<Record<string, number>>,
     releaseMissing: false,
-    // Search results listed after the fixture release, with release info.
     parsedReleases: [] as {
       id: string;
       releaseInfo?: { season?: number; episode?: number; episodeEnd?: number };
     }[],
-    // Search results listed after those.
     extraReleases: 0,
     indexerError: "",
   };
@@ -170,7 +155,6 @@ export async function fixture(
     });
     response.end(JSON.stringify({ code, message: "fixture error" }));
   };
-  // Global timers, so a test's fake clock decides this Engine latency.
   const latency = async (ms: number) => {
     if (ms) await new Promise((resolve) => setTimeout(resolve, ms));
   };
@@ -692,12 +676,6 @@ export async function releaseSelection(f: Fixture) {
   return url;
 }
 
-// Real time bounds each wait, so a missing limit fails instead of stalling.
-/**
- * Runs a request on a fake clock: advances fake timers and Date in small steps,
- * giving sockets a real turn between steps, and returns the fake time the
- * request took. Deadlines then cost no real time.
- */
 export async function onFakeClock<T>(request: () => Promise<T>) {
   const stepMs = 20;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -728,7 +706,6 @@ export async function until(condition: () => boolean) {
   }
 }
 
-// Sends the path as written; fetch would resolve its dot segments first.
 export function rawStatus(origin: string, path: string) {
   const { hostname, port } = new URL(origin);
   return new Promise<number | undefined>((resolve, reject) => {
@@ -780,13 +757,11 @@ export const packSelection = (f: Fixture, id = seasonPack.id) =>
 export const location = async (url: string) =>
   (await fetch(url, { redirect: "manual" })).headers.get("location");
 
-/** Episode row names and the fake time the listing took. */
 export const timedEpisodeRows = async (f: Fixture) => {
   const { value, elapsedMs } = await onFakeClock(() => episodeRows(f));
   return { names: value.map(({ name }) => name), elapsedMs };
 };
 
-/** Movie row names and the fake time the listing took. */
 export const timedMovieRows = async (f: Fixture) => {
   const { value, elapsedMs } = await onFakeClock(() => movieRows(f));
   return { names: value.map(({ name }) => name), elapsedMs };
@@ -812,7 +787,6 @@ export const librarySelection = (
 ) =>
   `${f.base()}/play/${options.type ?? "movie"}/${encodeURIComponent(options.id ?? `chill:file:${fileId}`)}/${encodeURIComponent(`owned:${fileId}`)}.${options.format ?? "m3u8"}`;
 
-// Requests Stremio clients make for a media URL without consuming it.
 export const readOnlyProbes: RequestInit[] = [
   { method: "HEAD" },
   { method: "OPTIONS" },
@@ -824,10 +798,6 @@ export const playbackResolutions = (f: Fixture) =>
 
 const resolutionsOf = (f: Fixture, fileId: bigint) =>
   f.state.resolved.filter((id) => id === fileId).length;
-/**
- * Waits on each file's library selection until it reads again after joining
- * its wait, then lets it play, so the wait stays remembered.
- */
 export async function rememberWaits(f: Fixture, fileIds: readonly bigint[]) {
   f.state.playbackPending = true;
   const responses = fileIds.map((id) =>
@@ -840,10 +810,6 @@ export async function rememberWaits(f: Fixture, fileIds: readonly bigint[]) {
     await response.arrayBuffer();
   }
 }
-/**
- * Remembers waits for the first 256 of 257 file IDs, seen in their order, and
- * returns the IDs.
- */
 export async function fillWaits(f: Fixture) {
   const fileIds = Array.from({ length: 257 }, (_, n) => BigInt(1_000 + n));
   f.state.ownedVideos = fileIds.map(ownedVideo);
@@ -853,7 +819,6 @@ export async function fillWaits(f: Fixture) {
     await rememberWaits(f, fileIds.slice(n, Math.min(n + 15, 256)));
   return fileIds;
 }
-/** Selects each file again and ends their windows together. */
 export async function nextWindows(f: Fixture, fileIds: readonly bigint[]) {
   f.state.playbackPending = true;
   const before = fileIds.map((id) => resolutionsOf(f, id));

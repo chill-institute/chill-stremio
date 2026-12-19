@@ -5,7 +5,6 @@ export default defineConfig({
   run: {
     tasks: {
       check: { command: "vp check" },
-      // Tests write only scratch files, so a cache hit restores nothing.
       test: { command: "vp test", cache: { output: [] } },
     },
   },
@@ -27,7 +26,6 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
-      // Effect.fn generators also defer synchronous work until execution.
       "require-yield": "off",
     },
   },

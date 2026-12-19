@@ -23,7 +23,6 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>) {
   }
 }
 
-// Fake only the fixture's deadline timers; sockets and polling stay real.
 async function withFakeDeadlines(run: () => Promise<void>) {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {

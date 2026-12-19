@@ -4,7 +4,6 @@ import { Effect, Layer } from "effect";
 import sdk from "stremio-addon-sdk";
 import { attachStreamHandler, Sources, SourceError } from "../src/addon.ts";
 
-// SDK 1.6.10 takes positional arguments; DefinitelyTyped 1.6.12 incorrectly declares one object.
 const manifest = {
   id: "institute.chill.test",
   version: "0.1.0",

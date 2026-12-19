@@ -223,7 +223,6 @@ for (const verification of ["verified", "present", "fails"] as const)
     const published: LiveOutcome[] = [];
     await Effect.runPromiseExit(
       withLiveLifecycle(attempt, Effect.void, {
-        // A transfer a lost response left unattributed is owned before cleanup.
         reconcile: Effect.sync(() => {
           calls.push("reconcile");
           attempt.transfers.push(22);

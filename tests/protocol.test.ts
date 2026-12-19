@@ -11,10 +11,8 @@ import { verifyProtocol } from "../harness/protocol.ts";
 test("official SDK protocol, local media transport, pending and failure recovery", async () => {
   const directory = await mkdtemp(join(tmpdir(), "chill-protocol-"));
   let origin = "";
-  // Fake only the fixture's deadline timers; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
-    // Transport checks use disposable bytes. Decoding is exclusively proven by the browser harness.
     await writeFile(join(directory, "movie.mp4"), Buffer.alloc(12000, 42));
     for (const language of ["english", "spanish"])
       await writeFile(join(directory, `${language}.vtt`), "WEBVTT\n");
@@ -28,7 +26,6 @@ test("official SDK protocol, local media transport, pending and failure recovery
             const verified = verifyProtocol(fixture).finally(() => {
               settled = true;
             });
-            // Cut the interrupted response only after it has sent bytes.
             while (!settled && !fixture.metrics.interruptedBytes)
               await delay(5);
             await vi.advanceTimersByTimeAsync(4000);

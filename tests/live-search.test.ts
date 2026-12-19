@@ -28,7 +28,6 @@ const foreign = { id: 5, name: "Neutral Sample.mkv", parent: 0, folder: false };
 const mediaBytes = 13;
 const settleMs = 20;
 
-// Literal tokens: no accent folding, and punctuation only separates.
 const terms = (text: string) =>
   text
     .replaceAll(/from:me|type:video/g, " ")
@@ -44,13 +43,9 @@ interface FakeOptions {
   failSearchAfter?: number;
   failGet?: boolean;
   refuseSearches?: boolean;
-  /** Uploads report `FILE` until this many searches have run, then `VIDEO`. */
   typeSettlesAfterSearches?: number;
-  /** After this many searches, folder names also match the items inside them. */
   pathsAfterSearches?: number;
-  /** Search reports this parent ID for every item the run created. */
   unownedParent?: number;
-  /** The file read reports this type instead of the stored one. */
   readType?: string;
   deletion?: "removes" | "ignored" | "rejected";
   onMutation?: () => Promise<void>;
@@ -153,7 +148,6 @@ function fakePutio(options: FakeOptions = {}) {
       Effect.suspend(() => {
         calls.push("delete");
         deleted.push([...ids]);
-        // Echoes everything the run sent, so the receipt scrub is exercised.
         if (options.deletion === "rejected")
           return Effect.fail(
             new Error(
@@ -435,7 +429,6 @@ test("search forms are measured by label and the run folder is verified gone", a
   assert.equal(episode?.fileType, "VIDEO");
   assert.equal(episode?.isShared, false);
   assert.equal(episode?.parentIdMatches, true);
-  // Generic names carry no poll word, so the wait does not hold for them.
   assert.equal(run.receipt.proof.indexing.allIndexed, true);
   assert.deepEqual(run.receipt.proof.indexing.notSeen, [
     "movie-folder-file",
@@ -530,7 +523,6 @@ test("folder hits record their type and parent, and path matches list the files 
 test("the re-read records file types after settling apart from the first sighting", async () => {
   const clock = Effect.runSync(Clock.clockWith(Effect.succeed));
   let now = 0;
-  // Types settle after the first poll round; paths match only in the re-read.
   const run = await runLane({
     typeSettlesAfterSearches: 8,
     pathsAfterSearches: 27,
@@ -541,7 +533,6 @@ test("the re-read records file types after settling apart from the first sightin
       currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
       monotonicTimeNanos: clock.monotonicTimeNanos,
       monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
-      // Timers may wake before the requested wall-clock deadline.
       sleep: (duration) => {
         const milliseconds = Duration.toMillis(duration);
         return milliseconds > settleMs
@@ -613,7 +604,6 @@ for (const failure of [
     name: "a failed upload",
     options: { failUpload: 3 },
     stage: "upload",
-    // The lost response may still have created a file inside the run folder.
     cleanup: "uncertain",
   },
   {

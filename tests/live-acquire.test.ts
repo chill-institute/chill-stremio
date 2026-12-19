@@ -47,7 +47,6 @@ const baselineFile = 73_101_601;
 const newTransfer = 73_101_701;
 const strayTransfer = 73_101_702;
 const newFile = 73_101_801;
-// A season folder's entries; the second episode is the pinned one.
 const packFirstEpisode = 73_101_811;
 const packPinnedEpisode = 73_101_812;
 const packSampleFolder = 73_101_813;
@@ -65,26 +64,17 @@ interface FakeTransfer {
 }
 
 interface FakeOptions {
-  /** How far put.io's clock is ahead of this host's. */
   skewMs?: number;
-  /** Runs before each transfer listing; "fail" answers it with an error. */
   onList?: (
     call: number,
     transfers: Map<number, FakeTransfer>,
   ) => "fail" | undefined;
-  /** How many reads of the new file answer 404 before it appears. */
   fileMisses?: number;
-  /** What the new transfer saves: one video (the default) or a season folder. */
   saved?: "video" | "season";
-  /** The saved video's name. */
   videoName?: string;
-  /** The file the adapter plays; defaults to the saved video or pinned episode. */
   played?: number;
-  /** Deleting a folder leaves its entries behind. */
   orphanEntries?: boolean;
-  /** Folder reads answer with an error. */
   folderFails?: boolean;
-  /** The transfer saves entries dated before the run, as a retained file is. */
   savedBefore?: boolean;
 }
 
@@ -156,8 +146,6 @@ function fakePutio(options: FakeOptions = {}) {
           ? Effect.succeed({ ...transfer })
           : Effect.fail(new Error("put.io HTTP 404"));
       }),
-    // Cancel only stops a seeding transfer; otherwise it drops the transfer
-    // from the list. Files stay either way.
     cancelTransfers: (ids) =>
       Effect.sync(() => {
         events.push("cancel");
@@ -200,7 +188,6 @@ function fakePutio(options: FakeOptions = {}) {
             })),
         );
       }),
-    // Deleting a folder deletes everything under it.
     deleteFiles: (ids) =>
       Effect.sync(() => {
         events.push("delete");
@@ -215,7 +202,6 @@ function fakePutio(options: FakeOptions = {}) {
       }),
     fileAbsent: (id) => Effect.sync(() => !files.has(id)),
   };
-  // put.io keeps one transfer per source; adding it again changes nothing.
   const createTransfer = (id: number, size: number) =>
     transfers.has(id) ||
     transfers.set(id, {
@@ -282,20 +268,12 @@ type Hop =
   | `notice:${string}`;
 
 interface Script {
-  /**
-   * "swapped" lists each series release under the other row's name;
-   * "other-episode" and "movie-path" list the pinned releases with another
-   * episode's target or under the movie path.
-   */
   rows?: "pinned" | "missing" | "swapped" | "other-episode" | "movie-path";
-  /** Status URLs carry the episode, as the adapter's do for a season pack. */
   statusEpisode?: boolean;
   play?: "status" | "reuse" | "lost" | "direct" | "direct-ambiguous";
   hops?: Hop[];
-  /** What status reads answer once `hops` runs out. */
   rest?: Hop;
   size?: number;
-  /** A repeated selection creates another transfer instead of rejoining. */
   retryCreates?: boolean;
 }
 
@@ -590,7 +568,6 @@ async function runLane(
         pin: options.pin ?? { imdbId, releaseId, maxBytes },
         ledgerDirectory: async () => directory,
         provider: putio.provider,
-        // Any URL decodes, so only the lane's own checks can refuse one.
         decode: (url) =>
           Effect.suspend(() => {
             putio.events.push("decode");
@@ -676,9 +653,7 @@ const assertPreexistingUntouched = (run: Run) => {
   for (const ids of run.putio.deleted) assert.ok(!ids.includes(baselineFile));
 };
 
-/** The new transfer's file was recorded before cancellation and removed. */
 const assertCleaned = (run: Run) => {
-  // The first cancel stops seeding; the second removes the transfer.
   assert.deepEqual(run.putio.cancelled, [[newTransfer], [newTransfer]]);
   assert.deepEqual(run.putio.deleted, [[newFile]]);
   assert.ok(!run.putio.files.has(newFile));
@@ -701,7 +676,6 @@ test("the pinned release is acquired with one selection, decoded, and removed", 
     [`/s/${credential}/play/movie/${imdbId}/${releaseId}.m3u8`],
   );
   const statusPath = `/s/${credential}/status/${newTransfer}.m3u8`;
-  // Pending notices repeat the last status URL; the adapter is never asked for a notice.
   assert.deepEqual(
     run.requests
       .filter((request) => request.path.includes("/status/"))
@@ -751,7 +725,6 @@ test("the pinned release is acquired with one selection, decoded, and removed", 
   assert.deepEqual(run.decoded, [
     `${mediaOrigin}/v2/files/${newFile}/hls/media.m3u8?oauth_token=fixture-grant`,
   ]);
-  // Record, then stop seeding, then decode, then delete.
   const order = run.putio.events.filter((event) => event !== "account");
   const cancelAt = order.indexOf("cancel");
   assert.equal(order[cancelAt - 1], "list");
@@ -908,7 +881,6 @@ test("an oversized finished transfer is cancelled only after its file is recorde
   const size = Number(maxBytes) + 5000;
   const run = await runLane(
     { play: "direct", size },
-    // The size gate's own listing fails; the lifecycle lists again.
     { putio: { onList: (call) => (call === 3 ? "fail" : undefined) } },
   );
   assert.ok(Exit.isFailure(run.exit));
@@ -939,7 +911,6 @@ test("an attribution judged ambiguous is not resolved again at cleanup", async (
   const run = await runLane(
     { play: "direct-ambiguous" },
     {
-      // Only the stray candidate is still listed when cleanup reconciles.
       putio: {
         onList: (call, transfers) => {
           if (call === 3) transfers.delete(newTransfer);
@@ -1135,7 +1106,6 @@ test("a pinned season pack plays the pinned episode from its folder and removes 
   assert.equal(run.receipt.proof.attribution, "status-url");
   assert.equal(run.receipt.proof.playedInTransfer, true);
   assert.equal(run.receipt.proof.playedEpisodeMatches, true);
-  // Two episodes and the sample.
   assert.equal(run.receipt.proof.packVideos, 3);
   assert.deepEqual(run.receipt.proof.savedTypes, {
     VIDEO: 3,
@@ -1146,7 +1116,6 @@ test("a pinned season pack plays the pinned episode from its folder and removes 
   assert.deepEqual(run.decoded, [
     `${mediaOrigin}/v2/files/${packPinnedEpisode}/hls/media.m3u8?oauth_token=fixture-grant`,
   ]);
-  // The saved folder is deleted once; nothing under it remains.
   assertCleaned(run);
   for (const id of [
     packFirstEpisode,
@@ -1366,20 +1335,12 @@ const WebRows = Schema.Struct({
 });
 
 interface FakeWebOptions {
-  /** Waits this long after each selection so the lane lists transfers between them. */
   settleMs?: number;
-  /** Fails with the credential in its message once this stage is reached. */
   failAt?: "acquisition" | "playback";
-  /** What the step reports; the default reports a played movie. */
   report?: (proof: AcquireWebProof, input: AcquireWebInput) => AcquireWebProof;
   closes?: boolean;
 }
 
-/**
- * Stands in for Stremio Web: it reads the stream list as the page does, picks
- * the row the lane pinned, and follows the adapter's redirects, selecting the
- * row again after each pending clip. Its requests carry a marker header.
- */
 function fakeWeb(options: FakeWebOptions = {}) {
   const calls: AcquireWebInput[] = [];
   const web: AcquireOptions["web"] = (input) =>
@@ -1481,7 +1442,6 @@ const webRequests = (run: Run, client: string) =>
 
 test("with Stremio Web the page, not the lane, selects the pinned row and plays the one new transfer", async () => {
   const browser = fakeWeb({
-    // Fields the receipt does not name stay out of it.
     report: (proof, input) => {
       const played = {
         ...proof,
@@ -1519,7 +1479,6 @@ test("with Stremio Web the page, not the lane, selects the pinned row and plays 
     input.selectedUrl,
     `${run.origin}/s/${credential}/play/movie/${imdbId}/${releaseId}.m3u8`,
   );
-  // The lane only lists and probes; every GET of media comes from the page.
   assert.deepEqual(
     playRequests(run, "HEAD").map((request) => request.client),
     ["lane"],

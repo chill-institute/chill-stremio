@@ -188,7 +188,6 @@ test("CLI writes a private install receipt and removes it on shutdown without pr
   );
   const receipt = join(directory, ".cache/adapter/install.json");
   try {
-    // Signal as soon as the receipt is complete: shutdown must already be wired.
     const deadline = Date.now() + 8000;
     let contents = "";
     while (Date.now() < deadline) {

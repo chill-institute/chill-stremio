@@ -274,7 +274,6 @@ test("Engine stops a stalled response at its ten-second deadline", async () => {
       stall();
     },
     async (baseUrl) => {
-      // Fake only the RPC deadline timer; sockets stay real.
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
         const failure = Effect.runPromise(

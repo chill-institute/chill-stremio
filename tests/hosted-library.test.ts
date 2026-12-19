@@ -28,7 +28,6 @@ import {
   webOrigin,
 } from "./support/hosted-fixture.ts";
 
-// Poll pending playback quickly; its window and continuation limits stay real.
 vi.mock("../src/playback-wait.ts", async (original) => {
   const actual = await original<typeof import("../src/playback-wait.ts")>();
   return {
@@ -120,8 +119,6 @@ test("the account lookup runs alongside Search, not after it", async () => {
   const f = await fixture();
   try {
     f.state.ownedVideos = [ownedVideo(77n)];
-    // Search takes 1 s; the lookup answers after 1.2 s, inside the grace
-    // that follows Search only if it started with Search.
     f.state.engineDelayMs = 1_000;
     f.state.ownedDelayMs = 1_200;
     assert.deepEqual((await timedMovieRows(f)).names, [
@@ -140,7 +137,6 @@ test("an account lookup slower than its grace is left out", async () => {
     f.state.ownedDelayMs = 3_000;
     const { names, elapsedMs } = await timedMovieRows(f);
     assert.deepEqual(names, ["Download to put.io"]);
-    // The listing gives up at the two-second floor, not later.
     assert.ok(elapsedMs >= 2_000 && elapsedMs < 2_200, `${elapsedMs} ms`);
   } finally {
     await f.close();
@@ -168,8 +164,6 @@ test("a fast release search does not cut the account and season lookups short", 
   try {
     f.state.ownedVideos = [ownedVideo(77n)];
     f.state.seasonPack = seasonPack;
-    // Search answers at once; both lookups answer after more than its grace,
-    // the account lookup just inside its two-second floor.
     f.state.ownedDelayMs = 1_800;
     f.state.seasonDelayMs = 1_200;
     assert.deepEqual((await timedMovieRows(f)).names, [
@@ -263,7 +257,6 @@ test("a video already in put.io plays without a transfer or status URL", async (
     assert.deepEqual(f.calls, []);
     assert.equal(await location(ownedSelection(f, "77")), media);
     assert.equal(await location(ownedSelection(f, "77", "mp4")), media);
-    // While put.io prepares it, legacy MP4 plays the clip and HLS waits.
     f.state.playbackPending = true;
     assert.equal(
       await location(ownedSelection(f, "77", "mp4")),
@@ -317,7 +310,6 @@ test("a video already in put.io needs no submission unit of its link", async () 
   const f = await fixture();
   const catalog = () => fetch(`${f.base()}/catalog/movie/discover-movies.json`);
   const stalled: Promise<Response>[] = [];
-  // Fake only the request deadline timers; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     f.state.ownedVideos = [ownedVideo(77n)];
@@ -336,7 +328,6 @@ test("a video already in put.io needs no submission unit of its link", async () 
     const media =
       "https://media.fixture.test/video-77?token=fixture-playback-secret";
     assert.equal(await location(ownedSelection(f, "77")), media);
-    // Waiting while put.io prepares it holds only the request's unit.
     f.state.playbackPending = true;
     const resolutions = () =>
       f.calls.filter(({ method }) => method === "ResolvePlayback").length;
@@ -379,7 +370,6 @@ test("a selected download put.io must convert asks once per read and plays once 
     const selected = location(url);
     await until(() => f.state.conversions.length === 1);
     assert.equal(playbackResolutions(f), 1);
-    // put.io finishes converting before the selection reads again.
     f.state.playbackConvertible = false;
     assert.equal(
       await selected,
@@ -401,7 +391,6 @@ test("a selected download put.io must convert asks once per read and plays once 
       await location(`${f.base()}/status/90.m3u8`),
       `${f.base()}/notice/reconnect.m3u8`,
     );
-    // A transient Engine failure stays an error, never the unavailable clip.
     f.state.conversionRejection = { status: 503, code: "unavailable" };
     for (const format of ["m3u8", "mp4"]) {
       const failed = await fetch(`${f.base()}/status/90.${format}`, {
@@ -411,8 +400,6 @@ test("a selected download put.io must convert asks once per read and plays once 
       assert.equal(failed.headers.get("location"), null);
       await failed.arrayBuffer();
     }
-    // Only conversion_required asks for a conversion: not pending, nor
-    // unavailable for another reason.
     f.state.conversionRejection = undefined;
     f.state.conversionResult = "pending";
     f.state.playbackConvertible = false;
@@ -448,15 +435,11 @@ test("a video already in put.io that put.io must convert starts converting and p
       `${f.base()}/notice/preparing.mp4`,
     );
     assert.deepEqual(f.state.conversions, [77n]);
-    // HLS waits, asking again on each read that still needs converting.
     const waited = location(ownedSelection(f, "77"));
     await until(() => f.state.conversions.length >= 3);
-    // put.io is converting, then done.
     f.state.playbackConvertible = false;
     f.state.playbackPending = true;
     const resolutions = playbackResolutions(f);
-    // Reads run one at a time, so the second after the switch follows any
-    // conversion asked before it.
     await until(() => playbackResolutions(f) >= resolutions + 2);
     const conversions = f.state.conversions.length;
     await until(() => playbackResolutions(f) >= resolutions + 4);
@@ -482,8 +465,6 @@ test("a video already in put.io that put.io must convert starts converting and p
         `${f.base()}/notice/${clip}.m3u8`,
       );
     }
-    // Once a restart forgets the wait, a failed first read stays an error the
-    // player retries.
     await f.restart();
     f.state.conversionRejection = { status: 503, code: "unavailable" };
     const failed = await fetch(ownedSelection(f, "77"), { redirect: "manual" });
@@ -505,7 +486,6 @@ test("listing videos put.io must convert never starts a conversion", async () =>
         assert.equal(response.status, 200, path);
         return response.json();
       });
-    // put.io must convert the video, then is preparing it.
     for (const [convertible, name, note] of [
       [
         true,
@@ -568,8 +548,6 @@ test("a library video put.io must convert lists a row that converts only when se
       return value;
     });
     await until(() => f.state.conversions.length === 1);
-    // While put.io prepares it, the listing offers the same selection without
-    // subtitles, and the selection waits without asking put.io again.
     assert.deepEqual(
       (await libraryRows()).map(({ name, url }) => ({ name, url })),
       [{ name: "Play from put.io", url: librarySelection(f, "50") }],
@@ -585,8 +563,6 @@ test("a library video put.io must convert lists a row that converts only when se
     const resolutions = playbackResolutions(f);
     await until(() => playbackResolutions(f) >= resolutions + 2);
     assert.equal(responded, false);
-    // put.io has converted it: the waiting selection plays the video, and the
-    // listing offers the video itself again.
     f.state.playbackPending = false;
     assert.equal(await selected, media);
     assert.deepEqual(f.state.conversions, [50n]);
@@ -600,8 +576,6 @@ test("a library video put.io must convert lists a row that converts only when se
     assert.deepEqual(await libraryRows(), []);
     assert.deepEqual(f.state.conversions, [50n]);
     assert.equal(f.state.addCount, 0);
-    // A library selection names its own file as a movie; other owned
-    // selections name a page that lists them.
     f.state.playbackUnavailable = false;
     f.state.playbackConvertible = true;
     const calls = f.calls.length;
@@ -633,12 +607,10 @@ test("a library video put.io must convert lists a row that converts only when se
 
 test("a library video put.io keeps preparing waits in windows, then plays the clip until selected again", async () => {
   const f = await fixture({ selectionPendingMs: 40_000 });
-  // Fake request windows and the pending clock; sockets and polling stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   try {
     f.state.playbackPending = true;
     const url = librarySelection(f, "50");
-    // The window ends once its first read and a poll have answered.
     const wait = async (target: string) => {
       const before = playbackResolutions(f);
       const response = fetch(target, { redirect: "manual" });
@@ -660,7 +632,6 @@ test("a library video put.io keeps preparing waits in windows, then plays the cl
       continued,
       "Selecting again after the clip waits again",
     );
-    // 75 seconds after that wait's request joined, 50 after it ended.
     await vi.advanceTimersByTimeAsync(50_000);
     assert.equal(
       await wait(url),
@@ -692,7 +663,6 @@ test("a library video put.io keeps preparing waits in windows, then plays the cl
 
 test("a waiting library selection holds through failed reads and never answers 429", async () => {
   const f = await fixture();
-  // Fake request windows; sockets and polling stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     f.state.playbackPending = true;
@@ -701,8 +671,6 @@ test("a waiting library selection holds through failed reads and never answers 4
       { status: 429, code: "resource_exhausted" },
       { status: 503, code: "unavailable" },
       { status: 504, code: "deadline_exceeded" },
-      // A connection Engine closes fails the fetch, which Connect reports as
-      // unknown.
       "dropped",
     ] as const) {
       f.state.rejection = undefined;
@@ -730,8 +698,6 @@ test("a waiting library selection holds through failed reads and never answers 4
     await until(() => playbackResolutions(f) >= before + 2);
     f.state.rejection = { status: 401, code: "unauthenticated" };
     assert.equal(await reconnecting, `${f.base()}/notice/reconnect.m3u8`);
-    // A selection that is not waiting keeps a failed first read an error, one
-    // the player retries.
     f.state.rejection = { status: 429, code: "resource_exhausted" };
     const limited = await fetch(librarySelection(f, "21"), {
       redirect: "manual",
@@ -746,14 +712,11 @@ test("a waiting library selection holds through failed reads and never answers 4
 
 test("a waiting library selection's continuation or retry holds a failed first read", async () => {
   const f = await fixture();
-  // Fake request deadlines and windows; sockets and polling stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     f.state.playbackPending = true;
     f.state.rejection = { status: 429, code: "resource_exhausted" };
     const url = librarySelection(f, "50");
-    // A continuation waits even with no wait remembered, as after a restart;
-    // the client's retry of the selected URL then rejoins that wait.
     for (const [label, target, next] of [
       ["wait=1", `${url}?wait=1`, `${url}?wait=2`],
       ["wait=2", `${url}?wait=2`, `${url}?wait=3`],
@@ -775,13 +738,11 @@ test("a waiting library selection's continuation or retry holds a failed first r
 
 test("a full wait memory keeps the joining wait and any a request may still hold", async () => {
   const f = await fixture({ selectionPendingMs: 40_000 });
-  // Fake request windows and the pending clock; sockets and polling stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   try {
     const [oldest, second, ...others] = await fillWaits(f);
     assert.ok(oldest !== undefined && second !== undefined);
     const clip = [`${f.base()}/notice/preparing.m3u8`];
-    // Each wait was seen within the longest request, 35 seconds.
     await vi.advanceTimersByTimeAsync(30_000);
     await rememberWaits(f, others.slice(-1));
     assert.deepEqual(
@@ -789,7 +750,6 @@ test("a full wait memory keeps the joining wait and any a request may still hold
       clip,
       "A new wait keeps the oldest, which reaches the pending limit",
     );
-    // Now idle longer than any request, and the least recently seen.
     assert.deepEqual(
       await nextWindows(f, [second]),
       clip,
@@ -803,14 +763,12 @@ test("a full wait memory keeps the joining wait and any a request may still hold
 
 test("a full wait memory forgets the oldest wait idle longer than any request", async () => {
   const f = await fixture({ selectionPendingMs: 40_000 });
-  // Fake request windows and the pending clock; sockets and polling stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   try {
     const [oldest, ...others] = await fillWaits(f);
     const newest = others.at(-2);
     assert.ok(oldest !== undefined && newest !== undefined);
     await vi.advanceTimersByTimeAsync(40_000);
-    // A new wait at the limit makes room for itself only.
     await rememberWaits(f, others.slice(-1));
     assert.deepEqual(await nextWindows(f, [oldest, newest]), [
       `${librarySelection(f, String(oldest))}?wait=1`,
@@ -824,12 +782,9 @@ test("a full wait memory forgets the oldest wait idle longer than any request", 
 
 test("a library selection's first read keeps the request deadline and its window starts with the request", async () => {
   const f = await fixture();
-  // Fake request deadlines, windows and Engine latency; sockets stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     const url = librarySelection(f, "50");
-    // Each Engine call answers within its own timeout; together they outlast
-    // the request deadline.
     f.state.playbackConvertible = true;
     f.state.delayMs = {
       ResolvePlayback: 6_000,
@@ -854,7 +809,6 @@ test("a library selection's first read keeps the request deadline and its window
     });
     await until(() => f.state.heldCalls === 3);
     await vi.advanceTimersByTimeAsync(8_000);
-    // The first read answered pending, and the first poll is waiting.
     await until(() => f.state.heldCalls === 4);
     await vi.advanceTimersByTimeAsync(16_000);
     await sleep(50);

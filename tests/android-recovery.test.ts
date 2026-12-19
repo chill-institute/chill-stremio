@@ -29,8 +29,6 @@ const other = {
   flags: { protected: true },
 };
 
-// Reconciles in another process that stays parked in its first file sync:
-// the receipt write has started but has not replaced the receipt.
 const stalledWriter = async (journal: AndroidRecoveryJournal) => {
   const script = `
     import { open } from "node:fs/promises";

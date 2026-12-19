@@ -112,7 +112,6 @@ async function fakeEngine(
       const arrival = adds++;
       await options.onAdd?.();
       if (mode === "overlap" && arrival >= 2)
-        // Bounded, so a lane that sends the burst one at a time fails.
         await new Promise<void>((resolve, reject) => {
           burst.push(resolve);
           if (burst.length === 3) for (const release of burst) release();
