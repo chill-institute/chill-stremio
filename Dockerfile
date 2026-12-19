@@ -10,7 +10,6 @@ COPY scripts/status-media.ts ./scripts/status-media.ts
 COPY src/status-media.ts ./src/status-media.ts
 RUN node scripts/status-media.ts
 
-# Browser lanes on hosts without Chromium libraries; see docs/harness.md.
 FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe AS browser
 COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update && apt-get install --yes --no-install-recommends ffmpeg fonts-dejavu-core && rm -rf /var/lib/apt/lists/*

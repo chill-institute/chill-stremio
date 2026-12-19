@@ -54,7 +54,6 @@ jobs:
       - id: deps
         run: pnpm exec playwright install-deps chromium
       - run: mise run fixture:smoke
-      # Each lane owns its listeners and artifact directory; run all after one failure.
       - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: mise run hls:smoke
       - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

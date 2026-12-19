@@ -110,12 +110,10 @@ run = "pnpm exec vp run hosted:acquire"
 
 [tasks."hosted:public"]
 description = "Read the deployed adapter with the designated account's add-on credential"
-# Node alone: the canary runs this next to the credential without installing packages.
 run = "node harness/live/public.ts"
 
 [tasks."hosted:credential"]
 description = "Mint the designated account's add-on credential to a pipe or an owner-only file"
-# Node alone: package-runner banners would corrupt the credential on stdout.
 run = "node harness/live/credential.ts"
 
 [tasks."native:android:account"]
