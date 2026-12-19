@@ -16,7 +16,6 @@ export interface LiveAttempt {
   pending: { sequence: number; kind: ResourceKind }[];
   nextSequence: number;
   evidence: Record<string, unknown>;
-  /** Private reconciliation hints; written only to the recovery journal. */
   recovery?: Record<string, unknown>;
   outcome?: LiveOutcome;
 }
@@ -38,7 +37,6 @@ export interface LiveOutcome {
     files: CleanupEvidence;
     transfers: CleanupEvidence;
     pendingAcquisitions: number;
-    /** Independently checked absence, kept apart from acknowledgement. */
     verification?: Verification;
     reconcileError?: string;
     recoveryError?: string;
@@ -57,8 +55,6 @@ export const createLiveAttempt = (): LiveAttempt => ({
 
 export const writeRecoveryJournal = Effect.fn("live.writeRecoveryJournal")(
   function* (attempt: LiveAttempt, path: string) {
-    // An interrupted caller still waits for its write, so the write never
-    // races the next one on the temporary file.
     yield* Effect.tryPromise(async () => {
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
       await chmod(dirname(path), 0o700);
@@ -110,11 +106,9 @@ export const trackAcquisition = Effect.fn("live.trackAcquisition")(function* <
 });
 
 interface LifecycleOperations {
-  /** Attributes resources a lost response left pending, before any cleanup. */
   reconcile?: Effect.Effect<void, unknown>;
   cancelTransfers: (ids: readonly number[]) => Effect.Effect<void, unknown>;
   deleteFiles: (ids: readonly number[]) => Effect.Effect<void, unknown>;
-  /** Confirms after cleanup that put.io no longer lists the owned resources. */
   verify?: Effect.Effect<Verification, unknown>;
   checkpoint: Effect.Effect<void, unknown>;
   publish: (outcome: LiveOutcome) => Effect.Effect<void, unknown>;

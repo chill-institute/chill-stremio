@@ -50,8 +50,6 @@ const {
   packCase,
   preparingCase,
 } = hostedFixture;
-// Shortened from the production limit so the smoke still crosses one client
-// manifest timeout and retry before the pending clip.
 const pendingLimitMs = 45_000;
 const publicAdapterOrigin = "https://stremio.chill.institute";
 const manifestUrl = `${publicAdapterOrigin}/s/${credential}/manifest.json`;
@@ -88,17 +86,12 @@ const listenerClosed = (origin: string) =>
     socket.setTimeout(1000, () => finish(false));
   });
 
-/** Keeps the generated add-on link out of screenshots and the recording. */
 const maskAddonUrl = (page: Page) =>
   page.addStyleTag({
     content:
       'input[placeholder="Paste addon URL"] { -webkit-text-security: disc; }',
   });
 
-/**
- * Follows a discover preview's detail link until `row` shows. The card can
- * navigate on its own while its preview animates, so one click can miss.
- */
 const reachDetail = (show: Locator, row: Locator) =>
   expect(async () => {
     if (!(await row.isVisible()) && (await show.isVisible()))
@@ -106,7 +99,6 @@ const reachDetail = (show: Locator, row: Locator) =>
     await expect(row).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30000 });
 
-/** Opens a discovery title's detail page and returns its visible release row. */
 async function openRelease(page: Page, name: string, target: string) {
   await page
     .getByText(name, { exact: true })
@@ -130,10 +122,6 @@ async function openRelease(page: Page, name: string, target: string) {
   return release;
 }
 
-/**
- * Opens a put.io library video from the current discover view and returns
- * its `source` row.
- */
 async function libraryRow(
   page: Page,
   name: string,
@@ -154,7 +142,6 @@ async function libraryRow(
   return stream;
 }
 
-/** Opens a put.io library video from the current discover view and plays it. */
 const openLibraryFile = async (page: Page, name: string, fileId: bigint) =>
   (await libraryRow(page, name, fileId)).click();
 
@@ -209,8 +196,6 @@ const program = Effect.gen(function* () {
         channel: "chromium",
         headless: true,
         timeout: 20000,
-        // The browser follows a fulfilled redirect without routing it again;
-        // the public adapter host must stay unreachable outside the proxy.
         args: [
           `--host-resolver-rules=MAP ${new URL(publicAdapterOrigin).hostname} ~NOTFOUND`,
         ],
@@ -280,8 +265,7 @@ const program = Effect.gen(function* () {
       });
       const pendingNoticeRequested = () =>
         [...noticeRequests].some((name) => name.startsWith("pending."));
-      // Stremio prints the add-on URL in its install dialog; hide any element
-      // showing a credential so screenshots and the recording never contain it.
+      // SAFETY: hide every element showing a credential so screenshots and the recording never contain it.
       await context.addInitScript(() => {
         const hide = (node: Node) => {
           const element =
@@ -354,7 +338,6 @@ const program = Effect.gen(function* () {
           const forwarded: Record<string, string> = {};
           for (const name of ["range"])
             if (headers[name]) forwarded[name] = headers[name];
-          // Selected media waits up to one 25-second HLS window.
           const waits = /\/(play|status)\//.test(url.pathname);
           try {
             const response = await fetch(
@@ -394,8 +377,6 @@ const program = Effect.gen(function* () {
                 : body,
             });
           } catch (error) {
-            // Closing the page abandons requests still in flight; fulfilling
-            // one the client already cancelled does not throw.
             if (!closing)
               proxyFailures.push(
                 safeError(`${req.method()} ${url.pathname}: ${String(error)}`),
@@ -1008,7 +989,6 @@ const program = Effect.gen(function* () {
         await expect.poll(() => engine.calls.transfer).toBe(pendingBefore + 1);
         await page.waitForTimeout(2500);
         assert.equal(pendingNoticeRequested(), false);
-        // The player keeps waiting through manifest timeouts until the limit.
         const pendingClip = await statusClip(
           page,
           `${directory}/pending-clip.png`,
@@ -1067,12 +1047,7 @@ const program = Effect.gen(function* () {
           7,
           "Choosing a file from the library must not submit",
         );
-        // A library video put.io is still preparing keeps the player waiting
-        // through a window redirect and a manifest retry, then plays once
-        // ready, within the shortened limit.
         engine.state.preparingListed = true;
-        // Leave the library first, or Stremio keeps the catalog it loaded
-        // before the video was listed.
         await page.goto(`${web.origin}/#/`);
         await page.goto(
           `${web.origin}/#/discover/${encodeURIComponent(manifestUrl)}/movie/library`,
@@ -1094,7 +1069,6 @@ const program = Effect.gen(function* () {
             (sum, count) => sum + count,
             0,
           );
-        // Count only the selection's calls, after the library page's reads.
         await expect
           .poll(
             async () => {
@@ -1113,7 +1087,6 @@ const program = Effect.gen(function* () {
         const preparingResource = new RegExp(
           `^/(meta|stream|subtitles)/movie/chill:file:${preparingCase.fileId}(?:/[^/]*)?\\.json$`,
         );
-        // Queries of each GET of the row's URL, in request order.
         const preparingSelections: string[] = [];
         const adapterReads = { meta: 0, stream: 0, subtitles: 0, other: 0 };
         const trackPreparing = (request: Request) => {
@@ -1134,8 +1107,6 @@ const program = Effect.gen(function* () {
         context.on("request", trackPreparing);
         await preparingRow.click();
         const preparingSelectedAt = performance.now();
-        // One 25-second window redirects to wait=1, then the player abandons
-        // that chain at 30 seconds and requests the row's URL again.
         await expect
           .poll(
             () =>
@@ -1207,8 +1178,6 @@ const program = Effect.gen(function* () {
             .slice(playbackFilesBefore)
             .every((file) => file === String(preparingCase.fileId)),
         );
-        // Each library read lists the folder once and a stream or subtitles
-        // read resolves playback once; the selection never lists a folder.
         assert.equal(
           preparingCalls.GetFolder ?? 0,
           adapterReads.meta + adapterReads.stream + adapterReads.subtitles,

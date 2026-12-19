@@ -36,8 +36,6 @@ import {
 import { Effect } from "effect";
 import { generateHls } from "./hls-fixture.ts";
 
-// Generated Engine responses and lawful fixture media for the hosted adapter.
-// Nothing here contacts a real account or provider.
 export const hostedFixture = {
   libraryFolderId: 200n,
   libraryFileId: 9223372036854775807n - 4n,
@@ -61,21 +59,11 @@ export const hostedFixture = {
     { kind: "unknown", name: "Synthetic Unknown Release", transferId: 4n },
     { kind: "select-file", name: "Synthetic Multiple Files", transferId: 5n },
   ],
-  /** A download that stays pending until the smoke completes it. */
   pendingCase: { name: "Synthetic Pending Release", transferId: 6n },
-  /**
-   * A library video put.io is still preparing. The library lists it once the
-   * smoke sets `preparingListed`, and it plays once the smoke sets
-   * `preparingReady`.
-   */
   preparingCase: {
     fileId: 9223372036854775807n - 7n,
     name: "Preparing Library Movie",
   },
-  /**
-   * Engine's season pack for the series' first season: two episode videos,
-   * saved outside the library root so library listings stay unchanged.
-   */
   packCase: {
     id: "fixture-season-pack",
     link: "https://fixture.invalid/season.torrent",
@@ -91,7 +79,6 @@ export const movieTarget = (id: string) =>
   `chill:movie:${Buffer.from(id).toString("base64url")}`;
 export const episodeTarget = `chill:episode:${hostedFixture.seriesImdbId}:1:1`;
 export const seriesMetaId = `chill:series:${hostedFixture.seriesImdbId}`;
-/** A generated value with the shape of an Engine-issued Stremio credential. */
 export const fakeCredential = (bytes = 300) =>
   `v4.local.${randomBytes(bytes).toString("base64url")}.${Buffer.from('{"kid":"s1"}').toString("base64url")}`;
 
@@ -105,11 +92,9 @@ export interface HostedEngineState {
   packSubmitted: boolean;
   preparingListed: boolean;
   preparingReady: boolean;
-  /** Answer every RPC as Engine does for a revoked or expired credential. */
   credentialRejected: boolean;
 }
 export interface HostedEngineCalls {
-  /** RPCs by method, rejected ones included. */
   methods: Record<string, number>;
   folder: number;
   playback: number;
@@ -117,18 +102,13 @@ export interface HostedEngineCalls {
   search: number;
   transfer: number;
   rejected: number;
-  /** Folder listings that asked for release info. */
   releaseInfoListings: number;
-  /** RPCs answered with 401 while the credential was rejected. */
   unauthenticated: number;
-  /** Resolved playback file IDs in request order. */
   playbackFiles: string[];
 }
 export interface HostedMedia {
   origin: string;
-  /** Active fixture responses cut by an armed interruption. */
   cuts: number;
-  /** Media requests refused while the interruption window was open. */
   refused: number;
   interrupt(): void;
 }
@@ -199,12 +179,6 @@ const mediaPaths = [
   "/poster.svg",
 ];
 const interruptionWindowMs = 6000;
-// The generated movie is small enough to download in one burst, which leaves
-// nothing to interrupt. The native lane paces the tail while still delivering
-// faster than the clip plays, then withholds the final byte: the response stays
-// open until the armed interruption cuts it or the client closes it, and no
-// native scenario plays the clip to its end. The Web smoke keeps burst delivery
-// for its seek checks.
 const pacedPath = "/media/movie.mp4";
 const burstBytes = 128 * 1024;
 const paceBytes = 12 * 1024;
@@ -240,7 +214,6 @@ const pace = async (
   while (open()) await new Promise<void>((resolve) => setTimeout(resolve, 250));
 };
 
-/** HTTPS front for the plain fixture media, as Engine only resolves secure playback URLs. */
 export const startHostedMedia = Effect.fn("startHostedMedia")(function* (
   fixtureOrigin: string,
   certificate: { key: Buffer; cert: Buffer },
@@ -521,7 +494,6 @@ export const startHostedEngine = Effect.fn("startHostedEngine")(
               );
             } else if (folderRequest) {
               const folderId = folderRequest.id;
-              // Only a season pack's own folder is listed with release info.
               assert.ok(!folderRequest.includeReleaseInfo);
               assert.ok(
                 folderId === 0n ||
@@ -701,7 +673,6 @@ export const startHostedEngine = Effect.fn("startHostedEngine")(
                 }),
               );
             } else if (req.url === "/chill.v4.UserService/FindOwnedVideos") {
-              // The generated account holds no video under a discovery title.
               assert.ok(
                 fromJsonString(FindOwnedVideosRequestSchema, body).title,
               );
@@ -740,7 +711,6 @@ export const startHostedEngine = Effect.fn("startHostedEngine")(
               fromJsonString(UserSearchRequestSchema, body).query ===
                 `${seriesName} S01E02`
             ) {
-              // Only the season pack offers the second episode.
               calls.search++;
               response = toJsonString(
                 SearchResponseSchema,

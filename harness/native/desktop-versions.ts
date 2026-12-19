@@ -1,6 +1,3 @@
-// Flathub keeps signatures only for each ref's newest builds, and the GNOME
-// runtime rebuilds within days. The client stays on an exact commit; the
-// runtime follows its branch's signed head and receipts record its commit.
 const x64 = {
   arch: "x86_64",
   client: "com.stremio.Stremio",

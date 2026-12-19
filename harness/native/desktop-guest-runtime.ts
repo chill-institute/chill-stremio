@@ -12,8 +12,6 @@ import {
   type DesktopInstallStage,
 } from "./desktop-ui.ts";
 
-// Shared native guest runtime: it runs inside the owned Xvfb/D-Bus session
-// without Effect, and each flow script decides which scenarios it proves.
 export interface Scenario {
   name: string;
   status: "passed" | "failed" | "blocked";
@@ -46,7 +44,6 @@ export const requireRunDirectory = (value: string | undefined) => {
 export async function createGuest(options: {
   web: URL;
   directory: string;
-  /** Values that must never reach retained logs, results or errors. */
   secrets?: string[];
 }) {
   const { web, directory } = options;
@@ -132,8 +129,7 @@ export async function createGuest(options: {
     run("xdotool", ["mouseup", "1"]);
     await wait(900);
   };
-  // While set, every retained frame has the add-on URL blacked out before it is
-  // written: the installation dialogs print the private manifest URL.
+  // SAFETY: while set, black out the private add-on URL in every retained frame.
   let redactUrl = false;
   const screenshot = (name: string) => {
     const display = process.env.DISPLAY;
@@ -196,8 +192,6 @@ export async function createGuest(options: {
     const deadline = performance.now() + 20_000;
     let attempts = 0;
     while (performance.now() < deadline) {
-      // A logo and a long wrapped URL can push the manifest dialog's buttons
-      // below its fold; the client scrolls the dialog body like a user would.
       if (options.scrollDialog && ++attempts % 8 === 0)
         run("xdotool", [
           "mousemove",
@@ -236,11 +230,6 @@ export async function createGuest(options: {
     screenshot(name);
     return run("tesseract", [`${directory}/${name}.png`, "stdout", "tsv"]);
   };
-  /**
-   * Recognized words equal to `label` in screen coordinates. Bounded lookups
-   * OCR a doubled crop: the pinned client's small stream rows merge adjacent
-   * words at native scale.
-   */
   const readLabel = (name: string, label: string, bounds?: TextBounds) => {
     if (!bounds) return desktopTextMatches(visibleText(name), label);
     screenshot(name);
@@ -497,10 +486,6 @@ export async function createGuest(options: {
     copyFromRuntime("/usr/share/p11-kit/modules/p11-kit-trust.module", modules);
     copyFileSync(`${directory}/fixture.pem`, `${anchors}/chill-fixture.pem`);
     sandboxWrapper = `${profile}/bwrap`;
-    // GnuTLS uses system trust. Mount the fixture certificate only in the owned
-    // app sandbox; its D-Bus proxy and the host keep their original settings.
-    // When the host has p11-kit, Flatpak's session helper swaps the runtime
-    // trust module for a client of the host store; restore the runtime module.
     await writeFile(
       sandboxWrapper,
       `#!/bin/sh
@@ -522,9 +507,7 @@ exec /usr/bin/bwrap "$@"
     if (instance) {
       try {
         run("flatpak", ["kill", instance]);
-      } catch {
-        /* An exited instance needs no signal. */
-      }
+      } catch {}
     }
     await stop(child);
     const deadline = performance.now() + 10_000;
@@ -566,9 +549,7 @@ exec /usr/bin/bwrap "$@"
       result.error = result.error || message;
       try {
         screenshot(`${name}-failure`);
-      } catch {
-        /* Display capture may already have failed. */
-      }
+      } catch {}
     }
   };
   const failure = (error: unknown) => {
@@ -577,9 +558,7 @@ exec /usr/bin/bwrap "$@"
     );
     try {
       screenshot("failure");
-    } catch {
-      /* The display may have failed before capture. */
-    }
+    } catch {}
   };
   let finished = false;
   const finalize = async () => {
@@ -669,18 +648,12 @@ exec /usr/bin/bwrap "$@"
       20_000,
     );
   };
-  /**
-   * Installs an addon through the pinned 1280×720 add-URL dialog. The typed
-   * URL is verified through the trial's isolated X11 clipboard; the typed-URL
-   * frame is retained only for public fixture URLs.
-   */
   const installAddon = async (
     manifestUrl: string,
     options: { retainUrlFrame: boolean },
   ) => {
     if (!options.retainUrlFrame) redactUrl = true;
     await installThroughDialog(manifestUrl, options);
-    // A failed installation can leave the dialog open for the failure frame.
     redactUrl = false;
   };
   const installThroughDialog = async (
@@ -705,9 +678,7 @@ exec /usr/bin/bwrap "$@"
         copied =
           run("xclip", ["-selection", "clipboard", "-out"], 1000) ===
           manifestUrl;
-      } catch {
-        /* WebKit may not have published the selection yet. */
-      }
+      } catch {}
       if (copied) break;
       await wait(250);
     }

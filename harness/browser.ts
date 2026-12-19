@@ -81,7 +81,6 @@ async function frame(page: Page, path?: string) {
   };
 }
 
-/** Waits for a decoded 1280×720 status clip and checks its rendered card. */
 export async function statusClip(page: Page, path: string, timeout = 15000) {
   const video = page.locator("video");
   const state = () =>
@@ -129,7 +128,6 @@ export async function statusClip(page: Page, path: string, timeout = 15000) {
       (y * 1280 + x) * info.channels + 3,
     ),
   ];
-  // Generated clips draw white text on #121827 (scripts/status-media.ts).
   const background = [pixel(100, 360), pixel(1180, 360)];
   assert.ok(
     background.every((rgb) =>
@@ -182,7 +180,6 @@ export async function verifySubtitleControls(page: Page, directory: string) {
   ).toBeVisible();
   await page.screenshot({ path: `${directory}/subtitles-on.png` });
   await page.mouse.move(600, 400);
-  // The pinned upstream icon button has no accessible name. Select its stable subtitle SVG path.
   const subtitles = page
     .locator('[class*="control-bar-button-"]')
     .filter({ has: page.locator('svg path[d^="M482.6 216.7"]') });
@@ -213,7 +210,6 @@ export async function verifySubtitleControls(page: Page, directory: string) {
   };
 }
 
-/** Checks the generated fixture's size, moving marker and identity colour; `path` keeps the last frame. */
 export async function decoded(
   page: Page,
   fixture: Pick<Fixture, "origin">,
@@ -280,7 +276,6 @@ export async function exerciseBrowser(
   await page.addLocatorHandler(
     page.getByText("Don't show again", { exact: true }),
     async (prompt) => {
-      // This optional upstream prompt can disappear while a route transition completes.
       await prompt.click({ timeout: 1000 }).catch(() => {});
     },
     { noWaitAfter: true },

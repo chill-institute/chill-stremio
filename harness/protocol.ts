@@ -29,7 +29,6 @@ const Episodes = Schema.Struct({
     ),
   }),
 });
-// The official CommonJS packages expose no TypeScript definitions; validate their responses at this boundary.
 interface OfficialClient {
   get(
     resource: string,

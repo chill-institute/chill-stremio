@@ -33,7 +33,6 @@ export interface SearchProvider {
   searchFiles: (query: string) => Effect.Effect<putio.SearchPage, unknown>;
   deleteFiles: (ids: readonly number[]) => Effect.Effect<void, unknown>;
   fileExists: (id: number) => Effect.Effect<boolean, unknown>;
-  /** `GET /v2/files/<id>`; `undefined` once put.io answers 404. */
   getFile: (
     id: number,
   ) => Effect.Effect<{ fileType?: string | undefined } | undefined, unknown>;
@@ -41,9 +40,7 @@ export interface SearchProvider {
 
 export interface SearchTiming {
   pollIntervalMs: number;
-  /** How long to wait for the first upload to appear in search. */
   indexDeadlineMs: number;
-  /** How long to keep polling for the rest once one upload appeared. */
   settleMs: number;
   verifyAttempts: number;
   verifyIntervalMs: number;
@@ -57,7 +54,6 @@ export interface SearchOptions {
   artifact: string;
   journal: string;
   folderName: string;
-  /** `searchNonceBytes` random bytes; every synthetic word is derived from them. */
   nonce: Uint8Array;
   timing?: Partial<SearchTiming>;
 }
@@ -117,10 +113,8 @@ type Words = ReturnType<typeof searchWords>;
 export interface SearchFixture {
   label: string;
   name: string;
-  /** Label of the folder it is created in; the run folder when omitted. */
   parent?: string;
   folder?: true;
-  /** No synthetic word in the name, so no poll can match it by name. */
   generic?: true;
 }
 
@@ -181,7 +175,6 @@ export function searchFixtures(words: Words): readonly SearchFixture[] {
   ];
 }
 
-/** Single-word queries polled until uploads appear in search. */
 function searchPolls(words: Words) {
   return [
     words.a,
@@ -220,11 +213,6 @@ export function searchQueries(words: Words) {
   ];
 }
 
-/**
- * Every folder name, file name, query and query fragment the run sends that
- * carries a synthetic word, longest first so whole strings are replaced
- * before their parts.
- */
 function searchSecrets(words: Words, folderName: string) {
   const roots = [...Object.values(words), words.long.slice(0, 20)];
   const sent = [
@@ -266,7 +254,6 @@ interface FixtureObservation {
   parentIdMatches?: boolean;
 }
 
-/** One owned search result; `parent` is the label `parent_id` names, or `other`. */
 interface ResultObservation {
   label: string;
   fileType?: string;
@@ -274,10 +261,8 @@ interface ResultObservation {
 }
 
 interface RereadObservation {
-  /** `GET /v2/files/<id>` still found the item. */
   found: boolean;
   fileType?: string;
-  /** The repeated poll pass returned the item. */
   searchSeen: boolean;
   searchFileType?: string;
 }
@@ -351,7 +336,6 @@ export const runFileSearch = Effect.fn("live.runFileSearch")(function* (
       fixture.parentIdMatches = item.parent_id === parents.get(label);
   };
 
-  /** `first` records first sightings; the re-read pass leaves them alone. */
   const classify = (
     files: readonly Record<string, unknown>[],
     first = true,
@@ -601,7 +585,6 @@ export const runFileSearch = Effect.fn("live.runFileSearch")(function* (
     ),
   );
 
-  // Provider errors never carry the run's words, but receipts are shared.
   const secrets = searchSecrets(words, options.folderName).map(
     (secret) => new RegExp(escapeRegExp(secret), "gi"),
   );

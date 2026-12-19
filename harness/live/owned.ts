@@ -25,13 +25,11 @@ class OwnedProbeFailure extends Schema.TaggedError<OwnedProbeFailure>()(
   { stage: Schema.String },
 ) {}
 
-/** A 1968 public-domain film; the uploaded content is the generated fixture. */
 export const ownedTitle = {
   imdbId: "tt0063350",
   fileName: "Night.of.the.Living.Dead.1968.1080p.WEB.mkv",
 };
 
-/** An episode of a 1962 series; the uploaded content is the generated fixture. */
 export const ownedEpisode = {
   imdbId: "tt0055662",
   season: 1,
@@ -44,7 +42,6 @@ export interface Listing {
   intervalMs: number;
 }
 
-/** Reads a stream list up to `attempts` times until `read` finds its row. */
 export const pollListing = Effect.fn("live.pollListing")(function* <A, E, R>(
   listing: Listing,
   read: (poll: number) => Effect.Effect<A | undefined, E, R>,
@@ -64,13 +61,10 @@ export interface OwnedWebCleanup {
 }
 
 export interface OwnedWebInput {
-  /** The personal manifest; it carries the credential. */
   manifestUrl: string;
   credential: string;
   stremioId: string;
-  /** The movie's stream list path on the adapter origin. */
   streamPath: string;
-  /** The row's media URL the stream list must offer. */
   selectedUrl: string;
   listing: Listing;
   cleanup: OwnedWebCleanup;
@@ -81,7 +75,6 @@ export interface OwnedWebProof {
   client: string;
   browser: string;
   streamListings: number;
-  /** GET requests for the selected row's media URL. */
   selections: number;
   playlistResponses: number;
   segmentResponses: number;
@@ -94,7 +87,6 @@ export interface OwnedWebProof {
   };
 }
 
-/** The Stremio Web step runs only when `LIVE_OWNED_WEB` is `1`. */
 export const ownedWebStep = (value: string | undefined): OwnedOptions["web"] =>
   value?.trim() === "1"
     ? (input) =>
@@ -104,20 +96,15 @@ export const ownedWebStep = (value: string | undefined): OwnedOptions["web"] =>
     : undefined;
 
 export interface OwnedConvert {
-  /** Writes a Matroska copy of `movie`; closing the scope removes it. */
   source: (
     movie: string,
     nonce: string,
   ) => Effect.Effect<{ path: string; bytes: number }, unknown, Scope.Scope>;
-  /** The wait before each of the two MP4 reads after the read-only requests. */
   settleMs: number;
-  /** MP4 reads after the selection until put.io leaves NOT_AVAILABLE. */
   started: Listing;
-  /** Stream list reads until the library lists the converted video. */
   ready: Listing;
 }
 
-/** The convert step runs only when `LIVE_OWNED_CONVERT` is `1`. */
 export const ownedConvertStep = (
   value: string | undefined,
 ): OwnedConvert | undefined =>
@@ -162,10 +149,8 @@ export interface OwnedProvider {
 
 export interface OwnedOptions {
   credential: string;
-  /** The deployed adapter's origin. */
   origin: string;
   engineBaseUrl: string;
-  /** The origin a ready selection must redirect to. */
   mediaOrigin?: string;
   username: string | undefined;
   ledgerDirectory: () => Promise<string>;
@@ -181,9 +166,7 @@ export interface OwnedOptions {
   journal: string;
   nonce: string;
   listing?: Listing;
-  /** Plays the movie's row in Stremio Web; unset skips the step. */
   web?: (input: OwnedWebInput) => Effect.Effect<OwnedWebProof, unknown>;
-  /** Converts and plays a Matroska upload from put.io library; unset skips the step. */
   convert?: OwnedConvert;
 }
 
@@ -209,7 +192,6 @@ export const validOrigin = (value: string) => {
   );
 };
 
-/** Whether a selection redirected to an HLS playlist on the put.io API origin. */
 export function mediaLocation(
   status: number,
   location: string,
@@ -265,7 +247,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     );
   const started = performance.now();
 
-  /** A stream list's rows, or `undefined` when the route answers other than 200. */
   const listStreams = Effect.fn("live.listStreams")(function* (url: string) {
     const response = yield* request(url);
     if (response.status !== 200) {
@@ -281,11 +262,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     )).streams;
   });
 
-  /**
-   * Stream list reads for one polling stage. Each failed request or body
-   * counts as `listingErrors` and reads as `failed` unless it is the third in
-   * a row.
-   */
   const pollStreams = (record: Record<string, unknown>) => {
     let errors = 0;
     let failedInRow = 0;
@@ -305,15 +281,10 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       );
   };
 
-  /**
-   * GETs a selected row, following the adapter's redirects to the same URL
-   * with the next `wait=<n>` while it waits for put.io, up to its limit.
-   */
   const select = Effect.fn("live.select")(function* (selected: string) {
     const target = new URL(selected);
     let url = selected;
     for (let redirects = 0; ; redirects++) {
-      // A waiting selection answers within its 25-second window.
       const response = yield* request(url, {}, "40 seconds");
       yield* discard(response);
       const location = response.headers.get("location") ?? "";
@@ -330,8 +301,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     }
   });
 
-  // Tells an upload put.io typed as something other than a video apart from
-  // a lookup that left it out.
   const recordUploadType = Effect.fn("live.recordUploadType")(function* (
     fileId: number,
     record: Record<string, unknown>,
@@ -342,13 +311,11 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       fileType && /^[A-Z_]{1,32}$/.test(fileType) ? fileType : "unknown";
   });
 
-  /** Lists a title until its Play from put.io row names the upload, then plays it. */
   const playOwned = Effect.fn("live.playOwned")(function* (
     title: {
       type: "movie" | "series";
       id: string;
       fileId: number;
-      /** Prefix of this title's stage codes. */
       stages: string;
     },
     record: Record<string, unknown>,
@@ -422,11 +389,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     return selected;
   });
 
-  /**
-   * Lists the Matroska upload in put.io library, requires browsing it to leave
-   * put.io's conversion unstarted, selects its Convert and play from put.io row
-   * once and waits until the library lists the converted video, then plays it.
-   */
   const convertLibrary = Effect.fn("live.convertLibrary")(function* (
     convert: OwnedConvert,
     fileId: number,
@@ -450,7 +412,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
         return false;
       }
     };
-    /** One read of the file's stream list, by the row it holds. */
     const readLibrary = Effect.fn("live.readLibrary")(function* (
       list: ReturnType<typeof pollStreams>,
     ) {
@@ -465,13 +426,11 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       if (!selects(row.url)) return { kind: "other" } as const;
       if (row.name === convertRow)
         return { kind: "convert", url: row.url } as const;
-      // A library that lists pending playback names the same selection.
       return {
         kind: row.name === "Play from put.io" ? "preparing" : "other",
       } as const;
     });
     let charged = false;
-    /** put.io's MP4 status; output past the reserved ceiling is charged once. */
     const mp4 = Effect.fn("live.convertStatus")(function* () {
       const status = yield* provider.mp4Status(fileId);
       if (
@@ -493,10 +452,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       return status;
     });
     let failedInRow = 0;
-    /**
-     * An MP4 read while waiting on put.io. Each failed read is counted; one
-     * without a successful response is skipped unless it is the third in a row.
-     */
     const waitingRead = Effect.fn("live.convertWaitingRead")(
       function* (counts: { readErrors: number }) {
         return yield* mp4().pipe(
@@ -522,7 +477,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       Effect.gen(function* () {
         record.listingPolls = poll;
         const read = yield* readLibrary(list);
-        // A video put.io streams as uploaded breaks the step's premise.
         if (read.kind === "ready") return yield* fail("convert-not-required");
         return read.kind === "convert" ? read.url : undefined;
       }),
@@ -559,7 +513,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       readOnly.prefetchStatus !== 204
     )
       return yield* fail(stage);
-    // The listing polls and these requests must leave put.io unasked.
     const unconverted: Mp4Status[] = [];
     readOnly.mp4Status = unconverted;
     for (let read = 0; read < 2; read++) {
@@ -572,7 +525,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     stage = "convert-selection";
     const selectedAt = performance.now();
     const selection = yield* select(selected);
-    // put.io can finish while the adapter holds the selection.
     const played = mediaLocation(
       selection.status,
       selection.location,
@@ -615,7 +567,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     });
 
     stage = "convert-wait";
-    // Each stream list read by the MP4 status put.io reported just before it.
     const reads: Partial<
       Record<
         Mp4Status,
@@ -659,8 +610,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       return yield* fail("convert-timeout");
     }
     wait.readyAfterMs = Math.round(performance.now() - selectedAt);
-    // put.io can finish between a poll's MP4 read and its list read, so its
-    // final report decides any excess charge.
     let final = yield* waitingRead(wait);
     while (!final) {
       yield* Effect.sleep(convert.ready.intervalMs);
@@ -669,7 +618,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     wait.finalStatus = final.status;
 
     stage = "convert-reselect";
-    // A client holding the earlier list selects the Convert row again.
     const reselection = yield* select(selected);
     const { location } = reselection;
     const media = mediaLocation(reselection.status, location, mediaOrigin);
@@ -727,8 +675,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       convertSource = yield* convert.source(source.path, options.nonce);
     }
     stage = "reservation";
-    // The folder and two uploads of the fixture, then the Matroska upload
-    // and put.io's MP4 of it up to the reserved ceiling.
     const reservation = convertSource
       ? {
           creations: 5,
@@ -768,7 +714,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       provider.uploadFile(source.path, ownedEpisode.fileName, folder.id),
       checkpoint,
     );
-    // Named after the run, so no title page lists it.
     const library = convertSource
       ? yield* trackAcquisition(
           attempt,
@@ -839,7 +784,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
       },
     });
     stage = "web-proof";
-    // Copied field by field so nothing else the step returns reaches the receipt.
     Object.assign(web, {
       client: played.client,
       browser: played.browser,
@@ -887,7 +831,6 @@ export const runOwnedPlayback = Effect.fn("live.runOwnedPlayback")(function* (
     }),
   );
 
-  // Deletion counts only once put.io no longer has any of the run's files.
   const deleteFiles = (ids: readonly number[]) =>
     provider.deleteFiles(ids).pipe(
       Effect.andThen(

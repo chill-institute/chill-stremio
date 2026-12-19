@@ -148,7 +148,6 @@ const VideoProbe = Schema.fromJsonString(
   }),
 );
 
-/** Decodes up to `seconds` of a media URL's first video stream to nowhere. */
 export const decodeVideo = Effect.fn("live.playback.decodeVideo")(function* (
   url: string,
   seconds = 10,
@@ -223,10 +222,6 @@ const probeMedia = Effect.fn("live.playback.probeMedia")(function* (
   );
 });
 
-/**
- * Copies a movie's streams unchanged into Matroska under a new title, then
- * requires ffprobe to read a Matroska file with the same streams.
- */
 export const remuxMatroska = Effect.fn("live.remuxMatroska")(function* (
   movie: string,
   output: string,

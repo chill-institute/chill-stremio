@@ -1,6 +1,5 @@
 import { desktopRunPassed, type DesktopRunProof } from "./desktop-contract.ts";
 
-/** Scenarios every hosted desktop trial must pass; the guest and harness both contribute. */
 export const hostedRequired = [
   "software-decoding",
   "ui-installation",
@@ -48,7 +47,6 @@ export function hostedRunPassed(run: HostedRunProof) {
   );
 }
 
-/** Focused HLS trial does not establish interruption or terminal recovery support. */
 export const hostedHlsRequired = hostedRequired.filter(
   (name) =>
     ![

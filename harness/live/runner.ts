@@ -14,10 +14,6 @@ export const liveRunnerPath = (home: string) =>
 const isPrivate = (file: Stats, uid: number | undefined) =>
   file.uid === uid && (file.mode & 0o077) === 0;
 
-/**
- * The OS account's home. A different HOME, as in a container whose uid maps
- * to another user, would put reservations in a ledger other runs never read.
- */
 export function accountHome(
   account = userInfo().homedir,
   home = process.env.HOME,

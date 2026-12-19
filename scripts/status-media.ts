@@ -90,8 +90,6 @@ try {
         "mp4",
       ]),
     );
-    // One muxed MPEG-TS segment without B-frames, the layout the pinned Web
-    // client's HLS worker plays; bitexact output repeats byte for byte.
     await replace(`${status}.ts`, (target) =>
       encode(target, [
         "-t",

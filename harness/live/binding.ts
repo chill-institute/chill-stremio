@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { createEngineRpc } from "../../src/engine.ts";
 
-/** Whether an add-on credential and the put.io token list the same account root. */
 export const sameAccountRoot = Effect.fn("live.sameAccountRoot")(function* (
   rpc: Effect.Success<ReturnType<typeof createEngineRpc>>,
   listFolderIds: (id: number) => Effect.Effect<readonly number[], unknown>,

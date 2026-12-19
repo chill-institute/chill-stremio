@@ -1,6 +1,5 @@
 export type DesktopInstallStage = "addons" | "add-url" | "manifest";
 
-/** Every confidently recognized word equal to `label` inside `bounds`. */
 export function desktopTextMatches(
   tsv: string,
   label: string,
@@ -39,7 +38,6 @@ export function desktopTextMatches(
   });
 }
 
-/** A click target only when exactly one recognized word matches. */
 export function desktopTextTarget(
   tsv: string,
   label: string,
@@ -50,7 +48,6 @@ export function desktopTextTarget(
 }
 
 const activeButton = (rgb: Uint8Array, width: number) => {
-  // Only an active button counts; modal backdrops dim the underlying controls.
   return (left: number, top: number) => {
     let green = 0;
     for (let y = top; y < top + 16; y++) {
@@ -68,10 +65,6 @@ const activeButton = (rgb: Uint8Array, width: number) => {
   };
 };
 
-/**
- * The Install button of a configurable addon's manifest dialog. It sits lower
- * as the dialog grows with a long, wrapped add-on URL.
- */
 export function desktopConfigurableInstall(
   rgb: Uint8Array,
   width: number,
@@ -84,7 +77,6 @@ export function desktopConfigurableInstall(
   return undefined;
 }
 
-/** The region hiding a private add-on URL in retained installation frames. */
 export function desktopSecretBox(
   rgb: Uint8Array,
   width: number,

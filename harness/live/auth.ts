@@ -140,7 +140,6 @@ async function authorizeWithBrowser(
     page.setDefaultTimeout(20000);
     const { api, web } = await productionLiveEndpoints();
     let capturedToken: string | undefined;
-    // Engine's state cookie remains in this fresh browser throughout normal OAuth.
     page.on("framenavigated", (frame) => {
       if (frame !== page.mainFrame()) return;
       try {
@@ -148,9 +147,7 @@ async function authorizeWithBrowser(
         if (url.origin !== web) return;
         const value = new URLSearchParams(url.hash.slice(1)).get("auth_token");
         if (value) capturedToken = Schema.decodeUnknownSync(Token)(value);
-      } catch {
-        /* Ignore unrelated navigation and malformed callback values. */
-      }
+      } catch {}
     });
     const start = new URL("/auth/putio/start", api);
     start.searchParams.set("success_url", `${web}/auth/success`);

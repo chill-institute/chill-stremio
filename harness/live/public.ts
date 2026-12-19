@@ -4,11 +4,6 @@ import { manifestDescriptions } from "../../src/manifest-descriptions.ts";
 import { liveEndpoints } from "./endpoints.ts";
 import { redactLive } from "./redact.ts";
 
-// Read-only proof that the deployed adapter serves the designated account
-// through an Engine-issued add-on credential: read its manifest, library and
-// release results, and check that Engine lets the credential look up season
-// packs and videos already in the account. No stream is consumed, so no
-// transfer or allowance is used.
 let origin = "";
 let engineBaseUrl = "";
 const credential = process.env.CHILL_STREMIO_CREDENTIAL?.trim() ?? "";
@@ -26,7 +21,6 @@ const pass = (name: string, detail?: string) =>
   steps.push({ name, passed: true, ...(detail ? { detail } : {}) });
 const read = async (path: string) =>
   fetch(`${origin}${path}`, { signal, redirect: "error" });
-// Engine admits an add-on credential only to procedures it was granted.
 const engineCall = (procedure: string, body: unknown) =>
   fetch(`${engineBaseUrl}/chill.v4.UserService/${procedure}`, {
     method: "POST",
@@ -77,7 +71,6 @@ try {
     asRecord(listing?.behaviorHints)?.configurationRequired !== true
   )
     fail("public-manifest", `status ${publicManifest.status}`);
-  // The canary runs at the published commit, so the copy must match exactly.
   if (listing?.description !== manifestDescriptions.public)
     fail("public-manifest", "description differs from this checkout");
   pass("public-manifest", "configuration required; current description");
@@ -143,7 +136,6 @@ try {
       ? `season pack ${answer?.seasonPack === undefined ? "absent" : "offered"}`
       : `status ${season.status}`,
   );
-  // A public-domain film; an empty answer passes.
   const owned = await engineCall("FindOwnedVideos", {
     title: "Night of the Living Dead",
     year: 1968,
@@ -151,7 +143,6 @@ try {
   const found = asRecord(await owned.json().catch(() => undefined));
   if (refused(owned, found))
     fail("owned-videos", `Engine refused the lookup: status ${owned.status}`);
-  // The adapter drops these rows on any lookup error, so only an answer passes.
   if (
     !owned.ok ||
     found === undefined ||

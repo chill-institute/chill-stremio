@@ -44,7 +44,7 @@ class AdapterProbeFailure extends Schema.TaggedError<AdapterProbeFailure>()(
   },
 ) {}
 
-// Only video pixels enter memory; authenticated pages and media addresses are never captured.
+// SAFETY: only video pixels enter memory; never capture authenticated pages or media addresses.
 async function videoFrame(page: Page, expectedSources: readonly string[]) {
   const video = page.locator("video");
   await expect(video).toBeVisible();

@@ -22,10 +22,7 @@ import {
   type RecoveryKind,
 } from "../hosted-fixture.ts";
 
-// Serves the actual hosted adapter to the native desktop guest behind an
-// observing loopback proxy, and answers the guest's stage checkpoints with
-// harness-side assertions. Only request classes and statuses are recorded;
-// the add-on credential never enters retained evidence.
+// SAFETY: record only request classes and statuses; the add-on credential never enters retained evidence.
 export interface ProxyMetrics {
   manifest: number;
   catalog: number;
@@ -36,7 +33,6 @@ export interface ProxyMetrics {
   playGet: number;
   playOptions: number;
   prefetchHinted: number;
-  /** Status clip requests by file name, such as `failed.ts`. */
   notice: Record<string, number>;
   status: number;
   other: number;
@@ -74,7 +70,6 @@ const classify = (pathname: string) => {
   if (notice) return { notice };
   return "other" as const;
 };
-/** Requests for any format of one status clip. */
 export const noticeRequests = (notice: Record<string, number>, kind: string) =>
   Object.entries(notice)
     .filter(([name]) => name.startsWith(`${kind}.`))
@@ -102,7 +97,6 @@ export const startHostedDesktop = Effect.fn("startHostedDesktop")(function* (
     paceMovie: !hls,
     hls,
   });
-  // The guest types the link; this keeps it within the issued-credential length range.
   const credential = fakeCredential(240);
   const engine = yield* startHostedEngine({
     mediaOrigin: media.origin,
@@ -188,7 +182,6 @@ export const startHostedDesktop = Effect.fn("startHostedDesktop")(function* (
   };
   const manifestUrl = `${proxy.origin}/s/${credential}/manifest.json`;
   const base = `${proxy.origin}/s/${credential}`;
-  // Release rows always list HLS URLs, whichever media the fixture serves.
   const playPath = (type: string, target: string, releaseId: string) =>
     `${base}/play/${type}/${encodeURIComponent(target)}/${encodeURIComponent(releaseId)}.m3u8`;
   const replay = async (

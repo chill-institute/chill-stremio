@@ -33,7 +33,6 @@ class AcquireProbeFailure extends Schema.TaggedError<AcquireProbeFailure>()(
 
 const gib = 1024 ** 3;
 
-/** The adapter's release ID prefix for an episode's season pack. */
 const packPrefix = "pack:";
 
 const Pin = Schema.Struct({
@@ -43,7 +42,6 @@ const Pin = Schema.Struct({
       /^(?:pack:)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/,
     ),
   ),
-  // The adapter's own range for episode stream IDs.
   episode: Schema.optional(
     Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,3}:[1-9][0-9]{0,3}$/)),
   ),
@@ -61,11 +59,6 @@ interface SavedEntry {
   fileType?: string | undefined;
 }
 
-/**
- * The one season and episode a file name carries as `S01E02` or `1x02`;
- * a multi-episode name carries none. A `-720p` after the episode is a
- * resolution, not an end episode.
- */
 export function namedEpisode(name: string) {
   const groups = (
     /(?<![a-z0-9])s(?<season>\d{1,4})[ ._-]?e(?<episode>\d{1,4})(?:[ ._-]?e(?<end>\d{1,4})|-(?<last>\d{1,4})(?![0-9pi]))?(?![0-9])/i.exec(
@@ -87,7 +80,6 @@ export interface AcquireProvider {
   accountInfo: () => Effect.Effect<{ username: string }, unknown>;
   listFolderIds: (id: number) => Effect.Effect<readonly number[], unknown>;
   listTransfers: () => Effect.Effect<readonly ProviderTransfer[], unknown>;
-  /** put.io's own clock in epoch milliseconds, read without mutation. */
   serverTime: () => Effect.Effect<number, unknown>;
   getTransfer: (id: number) => Effect.Effect<ProviderTransfer, unknown>;
   cancelTransfers: (ids: readonly number[]) => Effect.Effect<void, unknown>;
@@ -107,29 +99,22 @@ export interface AcquireProvider {
   fileAbsent: (id: number) => Effect.Effect<boolean, unknown>;
 }
 
-/** A status clip other than pending that Stremio Web was sent to. */
 export class AcquireWebNotice extends Schema.TaggedError<AcquireWebNotice>()(
   "AcquireWebNotice",
   { notice: Schema.String },
 ) {}
 
 export interface AcquireWebInput {
-  /** The personal manifest; it carries the credential. */
   manifestUrl: string;
   credential: string;
-  /** Stremio's detail route: the movie, or the series and the pinned episode. */
   detail: { type: "movie" | "series"; id: string; videoId: string };
-  /** The stream list path on the adapter origin. */
   streamPath: string;
   rowName: string;
-  /** The pinned row's media URL; no other row may be selected. */
   selectedUrl: string;
   listing: Listing;
   cleanup: OwnedWebCleanup;
   onStage: (stage: string) => void;
-  /** Runs just before the first click; from then on the selection counts as sent. */
   beforeSelection: Effect.Effect<void, unknown>;
-  /** Called once when the page first requests put.io media. */
   onMedia: () => void;
 }
 
@@ -137,24 +122,19 @@ export interface AcquireWebProof {
   client: string;
   browser: string;
   streamListings: number;
-  /** Clicks on the pinned row: the first and one after each pending clip. */
   rowSelections: number;
-  /** GET requests for the pinned media URL, the page's own retries included. */
   selections: number;
-  /** Requests for any other media URL on the adapter, each refused. */
   otherSelections: number;
   statusRequests: number;
   pendingNotices: number;
   playlistResponses: number;
   segmentResponses: number;
-  /** put.io file IDs the page's media requests name; never in the receipt. */
   playedFiles: readonly number[];
   currentTime: readonly [number, number];
   decodedFrames: readonly [number, number];
   selectionToMediaMs: number;
 }
 
-/** Stremio Web makes the selection only when `LIVE_ACQUIRE_WEB` is `1`. */
 export const acquireWebStep = (
   value: string | undefined,
 ): AcquireOptions["web"] =>
@@ -167,17 +147,13 @@ export const acquireWebStep = (
 
 export interface AcquireOptions {
   credential: string;
-  /** The deployed adapter's origin. */
   origin: string;
   engineBaseUrl: string;
-  /** The origin a ready selection must redirect to. */
   mediaOrigin?: string;
   username: string | undefined;
-  /** The approved release, supplied privately at run time. */
   pin: {
     imdbId?: string;
     releaseId?: string;
-    /** `<season>:<episode>` for an episode or its season pack. */
     episode?: string;
     maxBytes?: string;
   };
@@ -192,7 +168,6 @@ export interface AcquireOptions {
   artifact: string;
   journal: string;
   timing?: Partial<typeof defaultTiming>;
-  /** Selects the pinned row in Stremio Web instead of the lane's own GET. */
   web?: (input: AcquireWebInput) => Effect.Effect<AcquireWebProof, unknown>;
 }
 
@@ -203,11 +178,9 @@ const defaultTiming = {
   decodeMs: 2 * 60_000,
   verifyAttempts: 4,
   verifyIntervalMs: 1_000,
-  /** Stremio Web's time beyond the acquisition limit: setup, listing and playback. */
   webMs: 8 * 60_000,
 };
 
-/** put.io timestamps carry no zone and are UTC. */
 const providerTime = (value: string | null | undefined) => {
   if (!value) return undefined;
   const time = Date.parse(
@@ -236,7 +209,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
   const timing = { ...defaultTiming, ...options.timing };
   const mediaOrigin = options.mediaOrigin ?? liveVersions.apiBase;
   const attempt = createLiveAttempt();
-  // Replaced by put.io's clock before the baseline; created_at uses that clock.
   let runStart = Number.POSITIVE_INFINITY;
   const baselineTransfers = new Set<number>();
   const baselineFiles = new Set<number>();
@@ -253,8 +225,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     transferFiles,
   };
   attempt.recovery = recovery;
-  // Stremio Web's step and the transfer watcher would otherwise race on the
-  // journal's temporary file.
   const journal = Semaphore.makeUnsafe(1);
   const checkpoint = Semaphore.withPermit(journal)(
     writeRecoveryJournal(attempt, options.journal),
@@ -272,13 +242,8 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
   let attributed: number | undefined;
   let sizeSeen = false;
   let charged = false;
-  // Set once more than one candidate was seen; nothing is then attributed by
-  // baseline difference, so cleanup stays uncertain rather than guessing.
   let ambiguous = false;
-  // Set once Stremio Web's selection left a transfer beside the attributed
-  // one; it is never attributed, so its acquisition stays pending.
   let unattributed = false;
-  // Set once the transfer finished or served media, so it must have a file.
   let fileExpected = false;
   let pin: {
     imdbId: string;
@@ -287,10 +252,7 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     episode?: { season: number; episode: number };
     pack: boolean;
   } = { imdbId: "", releaseId: "", maxBytes: 0, pack: false };
-  // Files found under the transfer's saved folder; deleting it removes them.
   const savedFiles = new Set<number>();
-  // Each owned saved entry's tree as last listed; undefined once a listing
-  // failed or passed the walk limits.
   const savedTrees = new Map<number, readonly SavedEntry[] | undefined>();
   let ledgerDirectory = "";
   const cancelled = new Set<number>();
@@ -329,7 +291,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       return { kind: "external", url: url.href };
     if (!url.pathname.startsWith(`${personal}/`)) return { kind: "invalid" };
     const rest = url.pathname.slice(personal.length);
-    // Only a season pack's status URL carries the episode it plays.
     const status =
       /^\/status\/([1-9][0-9]{0,14})(\/[1-9][0-9]{0,3}\/[1-9][0-9]{0,3})?\.m3u8$/.exec(
         rest,
@@ -353,7 +314,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     return { kind: "invalid" };
   };
 
-  /** Stops each transfer at most once while the run is in progress. */
   const cancelOnce = (ids: readonly number[]) => {
     const due = ids.filter((id) => !cancelled.has(id));
     if (due.length === 0) return Effect.void;
@@ -366,7 +326,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     );
   };
 
-  /** put.io's cancel only stops a seeding transfer; a later cancel removes it. */
   const removeTransfers = (ids: readonly number[]) =>
     Effect.gen(function* () {
       for (let round = 0; round < 3; round++) {
@@ -379,7 +338,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       }
     });
 
-  /** Charges bytes put.io reported past the pin, once, even past the cap. */
   const chargeExcess = (size: number) =>
     Effect.gen(function* () {
       proof.sizeExceeded = true;
@@ -393,7 +351,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       );
     });
 
-  /** The transfer's saved file, or every entry under its saved folder, within the adapter's walk limits. */
   const savedTree = Effect.fn("live.acquire.savedTree")(function* (
     rootId: number,
   ) {
@@ -418,9 +375,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     return entries;
   });
 
-  // Re-lists transfers and records the attributed transfer's file, and what a
-  // saved folder holds, before any cancellation or deletion can drop them.
-  // Runs on every exit after the GET.
   const record = Effect.gen(function* () {
     if (!selectionSent) return;
     const listed = yield* provider.listTransfers();
@@ -443,7 +397,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     recovery.attributedTransfer = attributed;
     if (attributed !== undefined && !attempt.transfers.includes(attributed))
       attempt.transfers.push(attributed);
-    // The adapter named a transfer, or put.io lists exactly one new one.
     if ((statusId !== undefined || attributed !== undefined) && !unattributed)
       attempt.pending = attempt.pending.filter(
         (item) => item.kind !== "transfer",
@@ -464,7 +417,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
         });
     }
     yield* checkpoint;
-    // Exits before any size read (notices, timeouts) still pay for the excess.
     if (
       own &&
       typeof own.size === "number" &&
@@ -498,7 +450,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
         if (item.id !== entry.file) savedFiles.add(item.id);
     }
     recovery.savedFiles = [...savedFiles];
-    // Counts only: what put.io saved, and how many names read as the pinned episode.
     const savedTypes: Record<string, number> = {};
     let episodeNames = 0;
     for (const tree of savedTrees.values())
@@ -538,7 +489,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     sizeSeen = true;
     proof.sizeBucket = sizeBucket(size);
     if (size <= pin.maxBytes) return;
-    // Without a recorded file the lifecycle reconciles before it cancels.
     yield* record.pipe(
       Effect.andThen(cancelOnce([transfer.id])),
       Effect.ignore,
@@ -555,13 +505,11 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       ),
     );
 
-  /** Checks the played file is the pinned episode inside the run's transfer. */
   const checkEpisode = Effect.fn("live.acquire.checkEpisode")(function* (
     transferId: number,
     played: number | undefined,
   ) {
     if (!pin.episode) return;
-    // The adapter picks the episode from what put.io saved; this checks its pick.
     stage = "episode-identity";
     const saved = transferFiles.find(
       (entry) => entry.transfer === transferId && entry.resolution === "owned",
@@ -582,7 +530,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       return yield* fail(stage);
   });
 
-  /** Fails once a second transfer was created since the baseline. */
   const limitTransfers = Effect.fn("live.acquire.limitTransfers")(function* (
     web: Record<string, unknown>,
   ) {
@@ -600,10 +547,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     return yield* fail("web-transfers");
   });
 
-  /**
-   * Counts the transfers created since the baseline and attributes the only
-   * one. A second one fails, is never attributed and leaves cleanup uncertain.
-   */
   const checkTransfers = Effect.fn("live.acquire.checkTransfers")(function* (
     listed: readonly ProviderTransfer[],
     web: Record<string, unknown>,
@@ -629,11 +572,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     yield* checkpoint;
   });
 
-  /**
-   * While Stremio Web waits, lists transfers on the poll interval, gates the
-   * attributed one's size and ends the wait 20 minutes after the selection.
-   * It only ever fails, which stops the page.
-   */
   const watchWeb = Effect.fn("live.acquire.watchWeb")(function* (
     mediaReached: () => boolean,
     web: Record<string, unknown>,
@@ -641,7 +579,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     for (;;) {
       yield* Effect.sleep(timing.pollIntervalMs);
       if (!selectionSent) continue;
-      // A failed listing is read again on the next interval.
       const listed = yield* Effect.option(provider.listTransfers());
       if (Option.isSome(listed)) yield* checkTransfers(listed.value, web);
       if (attributed !== undefined) yield* sizeGate(attributed);
@@ -653,7 +590,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     }
   });
 
-  /** Selects the pinned row in Stremio Web, which follows the adapter's redirects. */
   const playInWeb = Effect.fn("live.acquire.playInWeb")(function* (
     step: NonNullable<AcquireOptions["web"]>,
     playUrl: string,
@@ -712,7 +648,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     );
 
     stage = "web-proof";
-    // Copied field by field so nothing else the step returns reaches the receipt.
     Object.assign(web, {
       client: played.client,
       browser: played.browser,
@@ -749,7 +684,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
     if (!sizeSeen) return yield* fail("size-unknown");
     stage = "record";
     yield* record;
-    // A transfer first listed by the record counts as well.
     stage = "web-transfers";
     yield* limitTransfers(web);
     const files = [...new Set(played.playedFiles)];
@@ -759,7 +693,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       (entry) => entry.file === playedFile,
     );
     yield* checkEpisode(attributed, playedFile);
-    // Without a status URL only the played file ties playback to this transfer.
     const saved = transferFiles.find(
       (entry) => entry.transfer === attributed && entry.resolution === "owned",
     );
@@ -944,7 +877,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
         }
         if (hop.kind === "notice") return yield* fail(`adapter-${hop.notice}`);
         if (hop.kind !== "external") return yield* fail("redirect");
-        // Engine answered without a status URL: only one new transfer may be it.
         const fresh = (yield* provider.listTransfers()).filter(
           (item) =>
             !baselineTransfers.has(item.id) && createdSince(item.created_at),
@@ -984,7 +916,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       lastRequest = performance.now();
       proof.statusHops = Number(proof.statusHops) + 1;
       const response = yield* request(statusUrl);
-      // Capacity refusals are transient; the same read is repeated.
       if (response.status === 503) {
         proof.statusRefusals = Number(proof.statusRefusals ?? 0) + 1;
         hop = { kind: "status", id: transfer.id, url: statusUrl };
@@ -1060,7 +991,6 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       )
     )
       return "unverified" satisfies Verification;
-    // A 404 while recording may have been transient; it must still hold.
     for (const entry of transferFiles)
       if (
         entry.resolution === "absent" &&

@@ -568,7 +568,6 @@ export const deleteFiles = Effect.fn("live.putio.deleteFiles")(function* (
   );
 }, Effect.timeout("20 seconds"));
 
-/** Whether put.io no longer has a file, read independently of its deletion. */
 export const fileAbsent = Effect.fn("live.putio.fileAbsent")(function* (
   id: number,
 ) {
@@ -582,9 +581,6 @@ export const fileAbsent = Effect.fn("live.putio.fileAbsent")(function* (
 
 const Nonnegative = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
 
-// FileConversionStatusSchema in the put.io SDK at liveVersions.putioSdkCommit.
-// Its statuses widen to the list Engine's StartPlaybackConversion accepts;
-// PREPARING and FINISHING, which the SDK leaves out, read like IN_QUEUE.
 export const Mp4Envelope = Schema.Struct({
   status: Schema.Literal("OK"),
   mp4: Schema.Union([
@@ -613,19 +609,11 @@ export const Mp4Envelope = Schema.Struct({
 
 export type Mp4Status = (typeof Mp4Envelope.Type)["mp4"]["status"];
 
-/**
- * Why an MP4 status read failed: no successful HTTP response in time, a body
- * outside `Mp4Envelope`, or a status naming another file.
- */
 export class Mp4StatusFailure extends Schema.TaggedError<Mp4StatusFailure>()(
   "Mp4StatusFailure",
   { code: Schema.Literals(["mp4_request", "mp4_schema", "mp4_id_mismatch"]) },
 ) {}
 
-/**
- * A file's MP4 conversion state. The harness only reads it; starting a
- * conversion is left to the adapter.
- */
 export const mp4Status = Effect.fn("live.putio.mp4Status")(
   function* (id: number) {
     const response = yield* request(
@@ -655,7 +643,6 @@ export const mp4Status = Effect.fn("live.putio.mp4Status")(
   ),
 );
 
-/** One folder's entries with their names and types, from a single page. */
 export const listFolder = Effect.fn("live.putio.listFolder")(function* (
   parentId: number,
 ) {
@@ -689,7 +676,6 @@ export const listFolderIds = (parentId: number) =>
     Effect.map((files) => files.map((file) => file.id)),
   );
 
-/** Every transfer on the account, up to five pages of 1000. */
 export const listTransfers = Effect.fn("live.putio.listTransfers")(
   function* () {
     const transfers: (typeof Transfer.Type)[] = [];
@@ -748,7 +734,6 @@ export type SearchPage =
     }
   | { ok: false; httpStatus: number; errorType?: string };
 
-/** One search page; HTTP 400 is returned as a refused query, not a failure. */
 export const searchFiles = Effect.fn("live.putio.searchFiles")(function* (
   query: string,
 ) {
@@ -805,7 +790,6 @@ export const FileDetailEnvelope = Schema.Struct({
   }),
 });
 
-/** put.io's clock, to the second, from a read-only response's Date header. */
 export const serverTime = Effect.fn("live.putio.serverTime")(function* () {
   const response = yield* request(
     `${liveVersions.apiBase}/v2/account/info`,
@@ -819,7 +803,6 @@ export const serverTime = Effect.fn("live.putio.serverTime")(function* () {
   return time;
 }, Effect.timeout("20 seconds"));
 
-/** A file's name, parent, creation time and type, or `undefined` once put.io answers 404. */
 export const getFile = Effect.fn("live.putio.getFile")(function* (id: number) {
   const response = yield* request(`${liveVersions.apiBase}/v2/files/${id}`, {});
   if (response.status === 404) return undefined;

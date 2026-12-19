@@ -6,9 +6,7 @@ import { AuthSessionFailure } from "./auth-session.ts";
 import { authorizeChill, ChillAuthorizationFailure } from "./auth.ts";
 import { liveEndpoints } from "./endpoints.ts";
 
-// Mints the designated account's add-on credential for the post-deploy canary.
-// The value goes only to stdout, and only when stdout is a pipe or an
-// owner-only file, so it is never printed to a terminal.
+// SAFETY: write the credential only to a pipe or an owner-only file, never to a terminal.
 const Issued = Schema.Struct({
   credential: Schema.String.check(Schema.isPattern(credentialPattern)),
 });
@@ -32,7 +30,6 @@ export function privateOutput(fd: number) {
   );
 }
 
-/** Engine issues the bearer's account a credential for its download folder. */
 export async function issueCredential(options: {
   token: string;
   apiOrigin?: string;

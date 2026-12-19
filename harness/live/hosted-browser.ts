@@ -41,7 +41,6 @@ const NamedStreams = Schema.Struct({
 });
 const cinemetaOrigin = "https://v3-cinemeta.strem.io";
 
-// put.io redirects media requests to its CDN hosts.
 const isPutioMediaHost = (url: URL) =>
   url.protocol === "https:" && url.hostname.endsWith(".put.io");
 
@@ -70,7 +69,6 @@ const listenerClosed = (origin: string) =>
     socket.setTimeout(1000, () => finish(false));
   });
 
-/** The pinned Web client and a fresh Chromium context; cleanup records each close. */
 const openGuestWeb = Effect.fn("live.hosted.openGuestWeb")(function* (
   cleanup: OwnedWebCleanup,
 ) {
@@ -127,7 +125,6 @@ async function guestPage(context: BrowserContext) {
   return page;
 }
 
-/** Installs an add-on as a guest through the Add addon dialog. */
 async function installAddon(
   page: Page,
   webOrigin: string,
@@ -265,11 +262,6 @@ export const proveHostedBrowserPlayback = Effect.fn("live.hosted.browser")(
   Effect.scoped,
 );
 
-/**
- * Plays an owned movie's Play from put.io row in the pinned Web client as a
- * fresh guest. The lane plays only the generated fixture, so its size, marker
- * and identity colour are checked too. Nothing is captured to disk.
- */
 export const proveOwnedWebPlayback = Effect.fn("live.owned.web")(
   function* (input: OwnedWebInput) {
     const { web, browser, context } = yield* openGuestWeb(input.cleanup);
@@ -281,7 +273,7 @@ export const proveOwnedWebPlayback = Effect.fn("live.owned.web")(
         const request = route.request();
         const url = new URL(request.url());
         const headers = await request.allHeaders();
-        // Only the adapter may see the credential; nothing sends Authorization.
+        // SAFETY: only the adapter sees the credential; never send Authorization.
         if (
           headers.authorization ||
           (url.origin !== adapterOrigin &&
@@ -411,7 +403,6 @@ export const proveOwnedWebPlayback = Effect.fn("live.owned.web")(
   Effect.scoped,
 );
 
-/** Compares a request path with a decoded path, as Stremio may escape `:`. */
 const samePath = (url: URL, path: string) => {
   try {
     return decodeURIComponent(url.pathname) === path;
@@ -420,13 +411,6 @@ const samePath = (url: URL, path: string) => {
   }
 };
 
-/**
- * Selects the pinned release row in the pinned Web client as a fresh guest and
- * lets the page follow the adapter's redirects, retries and pending clips,
- * selecting the same row again after each pending clip. The context refuses
- * any other media URL on the adapter, so no other row can submit. Nothing is
- * captured to disk.
- */
 export const proveAcquiredWebPlayback = Effect.fn("live.acquire.web")(
   function* (input: AcquireWebInput) {
     const { web, browser, context } = yield* openGuestWeb(input.cleanup);
@@ -451,7 +435,7 @@ export const proveAcquiredWebPlayback = Effect.fn("live.acquire.web")(
         const request = route.request();
         const url = new URL(request.url());
         const headers = await request.allHeaders();
-        // Only the adapter may see the credential; nothing sends Authorization.
+        // SAFETY: only the adapter sees the credential; never send Authorization.
         if (
           headers.authorization ||
           (url.origin !== adapterOrigin &&
@@ -468,7 +452,6 @@ export const proveAcquiredWebPlayback = Effect.fn("live.acquire.web")(
             /^(?:\?wait=[0-9]{1,2})?$/.test(url.search)
           )
         ) {
-          // Another row's media URL never reaches the adapter.
           observed.otherSelections++;
           await route.abort();
         } else if (
@@ -485,7 +468,6 @@ export const proveAcquiredWebPlayback = Effect.fn("live.acquire.web")(
             observed.mediaAt = performance.now();
             input.onMedia();
           }
-          // The API's playlist URL names the file; CDN segment URLs do not.
           const file = /^\/v2\/files\/([1-9][0-9]{0,15})\//.exec(
             url.pathname,
           )?.[1];
@@ -525,7 +507,6 @@ export const proveAcquiredWebPlayback = Effect.fn("live.acquire.web")(
     input.onStage("stream-listing");
     const detail = `${web.origin}/#/detail/${input.detail.type}/${encodeURIComponent(input.detail.id)}/${encodeURIComponent(input.detail.videoId)}`;
     let streamListings = 0;
-    // The pinned row's place among the rows with its name, as Stremio lists them.
     const listed = yield* pollListing(input.listing, (poll) =>
       Effect.tryPromise(async () => {
         streamListings = poll;
@@ -586,9 +567,6 @@ export const proveAcquiredWebPlayback = Effect.fn("live.acquire.web")(
             throw new AcquireWebNotice({ notice: observed.notice });
           if (observed.pendingNotices > pendingSeen) {
             pendingSeen = observed.pendingNotices;
-            // The same row rejoins the download once the clip leaves the
-            // player; the pinned title's page is opened again in case Stremio
-            // moved on to another video.
             input.onStage("reselection");
             await expect(page).not.toHaveURL(/#\/player\//, {
               timeout: 60_000,
@@ -643,7 +621,6 @@ export const proveAcquiredWebPlayback = Effect.fn("live.acquire.web")(
           selectionToMediaMs: observed.mediaAt - selectedAt,
         } satisfies AcquireWebProof;
       },
-      // A terminal notice keeps its type; the lane maps it to a stage.
       catch: (error) => error,
     });
   },

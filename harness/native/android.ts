@@ -251,7 +251,6 @@ const trial = Effect.fn("native.android.trial")(
         stage: "adb",
         message: "Private ADB server exited",
       });
-    // Loopback -H/-P targets only this server and will not start a replacement.
     yield* Effect.addFinalizer(() =>
       invoke(
         adb,

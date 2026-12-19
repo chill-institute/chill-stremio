@@ -30,7 +30,6 @@ export const allowanceLimits = (ledger: {
   approvedLimits?: typeof ApprovedLimits.Type;
 }) => ledger.approvedLimits ?? liveVersions;
 
-// Usage may pass the cap after a charge; reserve then refuses until rollover.
 const LedgerSchema = Schema.Struct({
   day: Day,
   reservedTransfers: Count,
@@ -150,7 +149,6 @@ export async function reserve(
   );
 }
 
-/** Records bytes a provider used beyond a reservation, even past the cap. */
 export async function charge(
   directory: string,
   bytes: number,

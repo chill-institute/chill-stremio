@@ -79,11 +79,6 @@ export const ensureLiveSource = Effect.fn("live.ensureLiveSource")(
   },
 );
 
-/**
- * A run's Matroska copy of the fixture movie, which put.io converts before it
- * streams. The nonce in its title keeps put.io from holding a conversion of
- * the same bytes. Closing the scope removes the local copy.
- */
 export const ensureConvertSource = Effect.fn("live.ensureConvertSource")(
   function* (movie: string, nonce: string) {
     const path = join(".cache/live", `convert-${nonce}.mkv`);
@@ -120,7 +115,6 @@ export const liveSubtitleName = (stamp: string) =>
 export const fixtureSrt = () =>
   `1\n00:00:00,000 --> 00:00:35,900\n${liveVersions.fixtureSubtitle}\n`;
 
-/** BitTorrent v1 info hash of a single-file torrent. */
 export function singleFileInfoHash(
   name: string,
   payload: Uint8Array,
@@ -135,7 +129,6 @@ export function singleFileInfoHash(
     );
   const string = (bytes: Uint8Array) =>
     Buffer.concat([Buffer.from(`${bytes.length}:`), bytes]);
-  // Bencoded dictionary keys must appear in raw byte order.
   const info = Buffer.concat([
     Buffer.from(`d6:lengthi${payload.length}e4:name`),
     string(Buffer.from(name)),
@@ -146,10 +139,6 @@ export function singleFileInfoHash(
   return createHash("sha1").update(info).digest("hex");
 }
 
-/**
- * A magnet for the generated English captions under a per-run name. Nobody
- * holds that torrent, so a transfer for it never downloads.
- */
 export const reuseSource = (nonce: string) => {
   const name = `${liveVersions.folderPrefix}-reuse-${nonce}.srt`;
   const payload = Buffer.from(fixtureSrt());

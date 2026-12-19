@@ -45,7 +45,6 @@ export interface ReuseOptions {
   burst?: number;
 }
 
-/** Matches Engine's magnet identity: the provider hash or a source topic. */
 export function carriesInfoHash(transfer: ProviderTransfer, infoHash: string) {
   if (transfer.hash?.trim().toLowerCase() === infoHash) return true;
   return [transfer.source, transfer.magneturi].some((uri) => {
@@ -70,7 +69,6 @@ export const runTransferReuse = Effect.fn("live.runTransferReuse")(function* (
     name: source.name,
     engineTransferIds,
   };
-  // Concurrent acquisitions would otherwise race on the journal's temporary file.
   const journal = Semaphore.makeUnsafe(1);
   const checkpoint = Semaphore.withPermit(journal)(
     writeRecoveryJournal(attempt, options.journal),
@@ -90,8 +88,6 @@ export const runTransferReuse = Effect.fn("live.runTransferReuse")(function* (
   let baselineClear = false;
   const fail = (at: string) => new ReuseProbeFailure({ stage: at });
 
-  // A transfer is this run's only when put.io lists it under the run's
-  // never-before-seen info hash; Engine's reported ID alone is not enough.
   const reconcile = Effect.gen(function* () {
     const listed = (yield* provider.listTransfers()).filter((transfer) =>
       carriesInfoHash(transfer, source.infoHash),

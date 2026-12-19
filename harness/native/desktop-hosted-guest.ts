@@ -6,10 +6,6 @@ import {
 } from "./desktop-guest-runtime.ts";
 import { desktopTextMatches } from "./desktop-ui.ts";
 
-// Drives the pinned Linux client against the actual hosted adapter served by
-// desktop-hosted.ts. Every state transition (transfer counts, adapter restart,
-// media interruption, revocation) is asserted by the harness through the
-// loopback control endpoint; this guest only proves what the UI shows.
 const [webText, manifestText, controlText, directoryText, delivery] =
   process.argv.slice(2);
 if (!webText || !manifestText || !controlText)
@@ -19,7 +15,6 @@ const hls = delivery === "hls";
 const web = requireLoopback(webText);
 const manifest = requireLoopback(manifestText);
 const control = requireLoopback(controlText);
-// Engine credentials carry a key-ID footer: v4.local.<payload>.<footer>.
 const credential =
   /^\/s\/(v4\.local\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?)\/manifest\.json$/.exec(
     manifest.pathname,
@@ -71,10 +66,6 @@ const requireString = (reply: StageReply, key: string) => {
     throw new Error(`Harness stage reply lacks ${key}`);
   return value;
 };
-/**
- * The generated status clip shows a white "Download …" headline at 1280×720
- * for five seconds; the player's error layer says "Stream failed to load" lower.
- */
 const headlineBounds = { left: 200, top: 230, right: 1080, bottom: 340 };
 const waitForNotice = async (name: string, word: string) => {
   const deadline = performance.now() + 20_000;
@@ -116,7 +107,6 @@ try {
       movieId = requireString(reply, "movieId");
       const card = await textTarget("catalog", "Feature", undefined, 30_000);
       await click(card.x, card.y);
-      // The discover view previews the selected card; Show opens its detail page.
       const show = await textTarget("preview", "Show", previewBounds);
       await click(show.x, show.y);
     },
@@ -249,8 +239,6 @@ try {
       ["library-playback"],
     );
     await stopApp(app);
-    // Selected HLS rows redirect terminal states to a short status clip; the
-    // player returns to the stream list when it ends.
     for (const kind of ["failed", "unknown", "select-file"] as const) {
       const word = kind === "select-file" ? "ready" : kind;
       let fileId = "";
@@ -264,8 +252,6 @@ try {
           app = startApp(detailRoute("movie", target));
           try {
             await selectStream(`${kind}-sources`, "Download");
-            // Sample the five-second clip first; the submission check still
-            // runs, and frees exact-file playback, when the clip is missing.
             const missing = await waitForNotice(`${kind}-notice`, word).then(
               () => undefined,
               (error: unknown) => error,
@@ -288,7 +274,6 @@ try {
         },
         ["selected-download"],
       );
-      // Library playback needs the submitted multi-file transfer, not its clip.
       if (kind === "select-file")
         await step(
           "exact-file-playback",

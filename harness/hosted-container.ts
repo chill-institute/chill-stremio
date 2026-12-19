@@ -30,7 +30,6 @@ const run = [
   "--cpus=1",
   "--env",
   "CHILL_PUBLIC_ORIGIN=http://127.0.0.1:7000",
-  // A closed loopback port stands in for Engine; no request leaves the container.
   "--env",
   "CHILL_ENGINE_BASE_URL=http://127.0.0.1:9",
 ];
@@ -92,7 +91,6 @@ try {
     const r=await fetch(base+"/manifest.json");
     if(r.status!==200 || (await r.json()).id!=="institute.chill.library")process.exit(1);`);
   checks.credentialManifest = true;
-  // Engine is unreachable, so this also shows clips never depend on it.
   await inside(`
     const base="http://127.0.0.1:7000/s/"+process.env.CHILL_FAKE_CREDENTIAL+"/notice/pending";
     const playlist=await fetch(base+".m3u8");

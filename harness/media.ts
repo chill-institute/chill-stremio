@@ -145,9 +145,6 @@ async function encodeMedia(
   directory: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  // Fontconfig reads FONTCONFIG_FILE once, at the first text layout in a
-  // process. The bundled config sees only the bundled font, so frames match on
-  // any host; restoring the variable keeps later child processes on host fonts.
   const hostFontConfig = process.env.FONTCONFIG_FILE;
   process.env.FONTCONFIG_FILE = fontConfig;
   try {

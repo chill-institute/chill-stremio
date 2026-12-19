@@ -169,7 +169,7 @@ runAndroidAccount({
           await page.goto(`https://link.stremio.com/${code}`, {
             waitUntil: "domcontentloaded",
           });
-          // Only structural field metadata is retained; account text and URLs are never emitted.
+          // SAFETY: retain only structural field metadata; never emit account text or URLs.
           const fields = await page.locator("input").evaluateAll((nodes) =>
             nodes.map((node) => ({
               type: node.getAttribute("type"),
@@ -313,7 +313,6 @@ runAndroidAccount({
         ),
       );
       proof.addonInstalled = true;
-      // Start refreshes the account collection through the client's normal sync.
       yield* session.command([
         "shell",
         "am",
@@ -400,7 +399,6 @@ runAndroidAccount({
             (item) => item !== "audio-pcm",
           );
         proof.stage = "seek";
-        // Pause exposes the HUD; rewind to zero before the TV client's 20-second seek.
         yield* session.command([
           "shell",
           "input",
@@ -418,7 +416,6 @@ runAndroidAccount({
         yield* session.command(["shell", "input", "keyevent", "KEYCODE_BACK"]);
         proof.seekOrigin = yield* capture();
         const seekStarted = Date.now();
-        // A hidden HUD consumes the first directional key; the next key seeks.
         yield* session.command([
           "shell",
           "input",
@@ -445,7 +442,6 @@ runAndroidAccount({
         )
           proof.remaining = proof.remaining.filter((item) => item !== "seek");
         proof.stage = "pause-resume";
-        // Seeking stays paused; controls have been dismissed through the real UI.
         const paused = yield* capture();
         yield* Effect.sleep("2 seconds");
         const stillPaused = yield* capture();

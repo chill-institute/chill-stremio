@@ -78,8 +78,6 @@ export async function inspectFrame(
     }
   }
   const kind = kinds.find((item) => counts[item] >= identityPixelsMin);
-  // These fixture borders are solid color; UI overlays and broken composition
-  // must not be mistaken for decoded video from a surviving color or marker.
   const borderCoverage = kind
     ? Math.min(
         ...[

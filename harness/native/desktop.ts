@@ -87,8 +87,6 @@ const fixtureRequired = [
   "interrupted-playback-recovery",
   "next-episode",
 ] as const;
-// `hosted` proves the actual hosted adapter; the default proves the generic
-// fixture addon. Their receipts stay separate and neither implies the other.
 const hls = process.argv[2] === "hosted-hls";
 const mode = hls
   ? "hosted-hls"

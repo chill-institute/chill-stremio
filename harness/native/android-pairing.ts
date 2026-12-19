@@ -1,7 +1,7 @@
 import { classifyTvHierarchy } from "./android-ui.ts";
 import { androidVersions } from "./android-versions.ts";
 
-/** Pairing values must stay in memory and must never enter evidence. */
+// SAFETY: pairing values stay in memory and never enter evidence.
 export function pairingChallenge(xml: string): string | undefined {
   if (!classifyTvHierarchy(xml, androidVersions.package).pairingChallenge)
     return;

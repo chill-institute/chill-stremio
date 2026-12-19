@@ -130,7 +130,6 @@ export async function extendForOneAttempt(
   await withAllowanceLock(directory, async (path) => {
     const current = await readLedger(path);
     const limits = allowanceLimits(current);
-    // Charged usage past the cap blocks every reservation until rollover.
     if (current.reservedBytes > limits.byteLimit)
       throw new AllowanceFailure(
         `Usage for ${current.day} UTC is already past the ${limits.byteLimit}-byte budget`,
@@ -160,11 +159,6 @@ export async function extendForOneAttempt(
   });
 }
 
-/**
- * Stands in for Engine behind the local adapter: accepts only the generated
- * add-on credential, serves generated discovery and forwards acquisition and
- * playback RPCs to production Engine with the designated account's bearer.
- */
 export async function startFixtureDiscoveryProxy(
   token: string,
   credential: string,
@@ -615,8 +609,6 @@ export const runHostedAcquisition = Effect.fn("live.runHostedAcquisition")(
           proof.localCleanup = !failed;
         }),
       );
-      // Production Engine verifies issued credentials; this local pair only
-      // proves the adapter's credential-bearing acquisition and playback flow.
       const credential = `v4.local.${randomBytes(300).toString("base64url")}`;
       proxy = yield* Effect.tryPromise(() =>
         startFixtureDiscoveryProxy(

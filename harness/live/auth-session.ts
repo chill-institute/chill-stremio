@@ -110,7 +110,6 @@ export async function cachedAuthorization(options: {
       return state.token;
     if (state && state.nextLoginAt > now())
       throw new AuthSessionFailure("cooldown");
-    // Persist before OAuth so crashes and failed logins cannot cause a login loop.
     const pending = {
       version: 1 as const,
       username: options.username,

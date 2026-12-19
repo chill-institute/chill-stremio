@@ -57,9 +57,6 @@ const running = (pid: number) => {
     return !exited(error);
   }
 };
-// Each writer creates its own pending file before looking for others, so of
-// two overlapping writers at least one sees the other and fails. A pending
-// file whose process has exited is a crashed write and is discarded.
 const save = async (path: string, receipt: typeof Receipt.Type) => {
   const directory = dirname(path);
   const prefix = `${basename(path)}.`;
