@@ -1,6 +1,5 @@
 allowBuilds:
   sharp: true
-  msgpackr-extract: false
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
   vite-plus: 1.11.0
@@ -14,8 +13,4 @@ overrides:
   "@effect/platform-node>@effect/platform-node-shared": "4.2.1"
   "router@1>path-to-regexp": "0.1.13"
   vite@*: "catalog:"
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"
+  "vite:peer": "*"
