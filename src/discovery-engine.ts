@@ -45,16 +45,13 @@ export class DiscoveryEngine extends Context.Service<
   }
 >()("chill-stremio/DiscoveryEngine") {}
 
-/** Epoch milliseconds after which the caller no longer waits for Engine. */
 export const DiscoveryDeadline = Context.Reference<number>(
   "chill-stremio/DiscoveryDeadline",
   { defaultValue: () => Number.POSITIVE_INFINITY },
 );
 
-// Kept back from the caller's deadline to receive Engine's answer.
 export const responseReserveMs = 500;
 
-/** The time an Engine RPC may take: at most `limitMs`, and within the caller's deadline. */
 export const engineTimeout = Effect.fn("Engine.timeout")(function* (
   limitMs: number,
 ) {
@@ -63,7 +60,6 @@ export const engineTimeout = Effect.fn("Engine.timeout")(function* (
     (yield* Clock.currentTimeMillis) -
     responseReserveMs;
   const timeoutMs = Math.floor(Math.min(limitMs, remaining));
-  // Connect sends no deadline at all for a timeout below one.
   if (timeoutMs < 1)
     return yield* new EngineError({ code: "deadline_exceeded" });
   return timeoutMs;
@@ -74,7 +70,6 @@ export function discoveryEngineLayer(configuration: EngineAuth) {
     DiscoveryEngine,
     Effect.gen(function* () {
       const rpc = yield* createEngineRpc(configuration);
-      // Engine bounds its own work by the timeout each request carries.
       const call = Effect.fn("DiscoveryEngine.call")(function* <A>(
         run: (options: {
           signal: AbortSignal;
@@ -85,8 +80,6 @@ export function discoveryEngineLayer(configuration: EngineAuth) {
         const timeoutMs = yield* engineTimeout(engineTimeoutMs);
         return yield* rpc.call((options) => run({ ...options, timeoutMs }));
       });
-      // Hosted routes build this layer per request, so the catalog is reused
-      // only within one request.
       const movies = yield* Effect.cached(
         call((options) => rpc.client.getMovies({}, options)),
       );

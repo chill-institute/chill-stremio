@@ -158,7 +158,6 @@ const readId = Effect.fn("Library.readId")(function* (input: {
     BigInt(request.id.slice("chill:file:".length)),
   ).pipe(Effect.mapError(invalidRequest));
 });
-// SDK metadata uses behaviorHints; DefinitelyTyped currently spells it behaviourHints.
 type LibraryMeta = MetaDetail & { behaviorHints: { defaultVideoId: string } };
 function metadata(file: typeof File.Type): LibraryMeta {
   const id = `chill:file:${file.id}`;
@@ -182,7 +181,6 @@ const checkExpiry = Effect.fn("Library.checkExpiry")(function* (
   return source.url;
 });
 
-/** Engine's playback for a file the credential's account owns, by ID alone. */
 export const filePlayback = Effect.fn("Library.filePlayback")(function* (
   id: bigint,
 ) {
@@ -212,10 +210,6 @@ export const filePlayback = Effect.fn("Library.filePlayback")(function* (
   return { case: "ready", url, subtitles, format: ready.format } as const;
 });
 
-/**
- * Asks Engine to make a convertible file streamable. Only a user's choice to
- * play calls this; listings and previews stay read-only.
- */
 export const startConversion = Effect.fn("Library.startConversion")(function* (
   id: bigint,
 ) {
@@ -231,10 +225,6 @@ export function createLibrary(
   folderId: bigint,
   recursive = false,
   options: {
-    /**
-     * The selection URL that plays a file put.io must convert or is still
-     * preparing. Listing only names it; consuming it may ask put.io to convert.
-     */
     selectionUrl?: (fileId: bigint) => string;
   } = {},
 ) {

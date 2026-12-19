@@ -7,8 +7,6 @@ import { Engine, type EngineError } from "./engine.ts";
 import { hostAuthority } from "./hosts.ts";
 import { createLibrary } from "./library.ts";
 
-// Stremio clients compare manifest versions to detect add-on updates, so the
-// release version is baked in at image build time; local runs report 0.0.0.
 const semver = /^\d+\.\d+\.\d+$/;
 const configuredVersion = process.env.CHILL_ADAPTER_VERSION?.trim() ?? "";
 export const adapterVersion = semver.test(configuredVersion)

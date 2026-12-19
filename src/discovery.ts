@@ -158,23 +158,17 @@ export type DiscoveryRelease = {
   seeders: bigint;
 };
 export type SeasonEpisode = { season: number; episode: number };
-/** The title a movie or episode target names; an episode also carries its numbers. */
 export type DiscoverySubject = {
   title: string;
   year: number;
   season?: number;
   episode?: number;
 };
-/** A release to submit; a season pack also names the episode to play from it. */
 type SelectedRelease = { url: string; episode?: SeasonEpisode };
 
-/** Release IDs with this prefix select Engine's season pack for the episode's season. */
 export const seasonPackPrefix = "pack:";
-/** The time each discovery step, such as resolving a target or finding a release, may take. */
 export const discoveryBudgetMs = 10_000;
 
-// The add-on link may lack the season lookup grant; that leaves the pack
-// unavailable instead of the link rejected.
 const seasonPackError = (error: DiscoveryError | EngineError) =>
   error instanceof EngineError && error.code === "unauthenticated"
     ? error
@@ -192,7 +186,6 @@ export const discoveryIdPrefixes = [
   "chill:episode:",
   "chill:release:",
 ];
-// Keep release search before optional empty catalogs: the pinned Web client can skip later search rows.
 export const discoveryCatalogs: Manifest["catalogs"] = [
   {
     type: "movie",
@@ -337,8 +330,6 @@ const decodeResponse =
 const uniqueIds = (items: readonly { id: string }[]) =>
   new Set(items.map((item) => item.id)).size === items.length;
 
-// Stremio parses `released` as an optional date and rejects the whole meta
-// when it cannot; DefinitelyTyped marks it required.
 type EpisodeVideo = Omit<MetaVideo, "released"> & { released?: string };
 type DiscoveryMeta = Omit<MetaDetail, "videos"> & {
   videos?: EpisodeVideo[];
@@ -404,11 +395,6 @@ function movieImdbId(movie: typeof Movie.Type) {
   return /^\/title\/(tt[0-9]{7,10})\/?$/.exec(url.pathname)?.[1];
 }
 
-/**
- * Whether a release's parsed numbers allow it to hold the episode. Engine
- * omits numbers it could not parse and parses a multi-season pack as its first
- * season, so only a release with both a season and an episode is ruled out.
- */
 function mayHoldEpisode(
   target: SeasonEpisode,
   info: (typeof Release.Type)["releaseInfo"],
@@ -640,7 +626,6 @@ export function createDiscovery() {
   const ownedVideos = Effect.fn("Discovery.ownedVideos")(function* (
     subject: DiscoverySubject,
   ) {
-    // Engine finds nothing for these, so they are not asked.
     if (
       !/[\p{L}\p{N}]/u.test(subject.title) ||
       (subject.episode === undefined && !subject.year)
@@ -735,7 +720,6 @@ export function createDiscovery() {
       Effect.map(candidates(target, resolved), ({ releases }) =>
         releases.filter(({ listed }) => listed).map(({ release }) => release),
       ),
-    // Selection finds any Search result, including rows the listing leaves out.
     release: Effect.fn("Discovery.release")(function* (
       target: DiscoveryTarget,
       id: string,
@@ -743,8 +727,6 @@ export function createDiscovery() {
       const { releases, incomplete } = yield* candidates(target);
       const release = releases.find((entry) => entry.release.id === id);
       if (release) return release.release;
-      // A failed indexer may still list it: legacy players may retry, and HLS
-      // selection plays the release-unavailable clip.
       return yield* new EngineError({
         code: incomplete ? "unavailable" : "not_found",
       });
@@ -935,17 +917,13 @@ export function createDiscovery() {
       const movie = matching.length === 1 ? matching[0] : undefined;
       return movie ? { kind: "movie" as const, id: movie.id } : target;
     }, budget),
-    /** The title a target names, for callers that also pass it to `releases`. */
     subject: (target: DiscoveryTarget) => subject(target).pipe(budget),
-    /** A resolved subject saves `releases` from looking it up again. */
     releases: (
       target: DiscoveryTarget,
       resolved?: Option.Option<DiscoverySubject>,
     ) => methods.releases(target, resolved).pipe(budget),
-    /** Videos Engine finds in the account under the subject's exact title. */
     ownedVideos: (subject: DiscoverySubject) =>
       ownedVideos(subject).pipe(budget),
-    /** Engine's season pack for an episode target's season, if it offers one. */
     seasonPack: (target: DiscoveryTarget) => seasonPack(target).pipe(budget),
     release: (
       target: DiscoveryTarget,

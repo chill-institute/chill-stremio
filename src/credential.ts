@@ -1,5 +1,3 @@
-// Engine issues and verifies Stremio credentials; the adapter only checks shape.
-// Engine appends a key-ID footer: v4.local.<payload>.<footer>.
 export const credentialPattern =
   /^v4\.local\.[A-Za-z0-9_-]{43,1015}(?:\.[A-Za-z0-9_-]{1,86})?$/;
 

@@ -10,7 +10,6 @@ import { createConnectTransport } from "@connectrpc/connect-web";
 import { Context, Effect, Layer, Schema } from "effect";
 import { credentialPattern } from "./credential.ts";
 
-/** Engine's stable codes, sent as `Chill-Error-Code`, for refusals the adapter explains. */
 const EngineReason = Schema.Literals([
   "stremio_folder_missing",
   "putio_rate_limited",
@@ -51,7 +50,6 @@ export class Engine extends Context.Service<
     resolvePlayback(
       id: bigint,
     ): Effect.Effect<ResolvePlaybackResponse, EngineError>;
-    /** The only playback write: asks put.io to make a video streamable. */
     startPlaybackConversion(
       id: bigint,
     ): Effect.Effect<StartPlaybackConversionResponse, EngineError>;
@@ -91,13 +89,11 @@ const Configuration = Schema.Union([
   }),
 ]);
 
-/** A chill bearer, or a Stremio credential that Engine accepts for add-on RPCs only. */
 export type EngineAuth =
   | { baseUrl: string; token: string }
   | { baseUrl: string; credential: string };
 
 const maxResponseBytes = 1024 * 1024;
-/** No Engine RPC except `AddTransfer` waits longer than this. */
 export const engineTimeoutMs = 10_000;
 
 const boundedFetch: typeof globalThis.fetch = async (input, init) => {

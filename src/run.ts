@@ -15,7 +15,6 @@ const Config = Schema.Struct({
 });
 
 async function main() {
-  // Listen before the receipt exists so a signal can never leave it behind.
   const stopped = new Promise<void>((resolve) => {
     process.once("SIGINT", () => resolve());
     process.once("SIGTERM", () => resolve());

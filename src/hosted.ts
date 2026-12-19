@@ -53,7 +53,6 @@ const fail = (code: string): never => {
 };
 const transient = (error: unknown) =>
   error instanceof HttpFailure && transientEngineCode(error.code);
-/** Resolves once the signal aborts. */
 const aborted = (signal: AbortSignal) =>
   new Promise<undefined>((resolve) => {
     if (signal.aborted) resolve(undefined);
@@ -78,8 +77,6 @@ function json(response: ServerResponse, code: number, value?: unknown) {
 }
 function refuse(response: ServerResponse, refusal: Refusal, media: boolean) {
   response.setHeader("Retry-After", "5");
-  // HLS players retry selected media after a 5xx but give up after any 4xx,
-  // and after a cross-origin response they may not read.
   response.setHeader("Access-Control-Allow-Origin", "*");
   const linkLimit = refusal === "link" && !media;
   json(response, linkLimit ? 429 : 503, {
@@ -88,9 +85,7 @@ function refuse(response: ServerResponse, refusal: Refusal, media: boolean) {
 }
 export async function startHostedAdapter(options: {
   statusMedia?: StatusMedia;
-  /** How long a finished selection's submission is reused by identical requests. */
   selectionReuseMs?: number;
-  /** How long an HLS selection waits automatically before it shows the pending clip. */
   selectionPendingMs?: number;
   engineBaseUrl: string;
   webOrigin: string;
@@ -135,15 +130,8 @@ export async function startHostedAdapter(options: {
     throw new Error("Duplicate hosted origin");
   const statusMedia = options.statusMedia ?? (await loadStatusMedia());
   const controllers = new Set<AbortController>();
-  // A unit is an open request or an unsettled submission. Stremio requests
-  // every visible catalog, a title's resources and the player's resources at
-  // once and cancels none on navigation; 16 covers one link on two synced
-  // devices while leaving most of the process to other links.
   const admission = createAdmission({ total: 64, perLink: 16 });
   const shutdown = new AbortController();
-  // Identical selections share one submission while any of their requests is
-  // open and briefly afterwards: native players reopen the selected URL once
-  // the first request resolves. Nothing survives a restart.
   const reuseMs = options.selectionReuseMs ?? 60_000;
   const pendingMs = options.selectionPendingMs ?? 240_000;
   const submissions = new Map<
@@ -153,7 +141,6 @@ export async function startHostedAdapter(options: {
       users: number;
       settled: boolean;
       failed: boolean;
-      /** When the current automatic wait began; the pending clip restarts it. */
       waitingSince: number;
       expiry?: ReturnType<typeof setTimeout>;
     }
@@ -162,12 +149,7 @@ export async function startHostedAdapter(options: {
     clearTimeout(submissions.get(key)?.expiry);
     submissions.delete(key);
   };
-  // When each HLS selection of a video already in put.io began waiting, and
-  // when a request last joined or left it. Each of those reinserts its entry,
-  // so the least recently seen come first.
   const ownedWaits = new Map<string, { since: number; lastSeen: number }>();
-  // A request lasts at most its first read's 10 seconds and one HLS window,
-  // so an entry idle longer has no open request.
   const longestRequestMs = 10_000 + playbackWait.hlsWindowMs;
   const liveOwnedWait = (key: string) => {
     const entry = ownedWaits.get(key);
@@ -177,8 +159,6 @@ export async function startHostedAdapter(options: {
     const now = performance.now();
     const joined = ownedWaits.get(key);
     ownedWaits.delete(key);
-    // Entries idle past the reuse window go. At 256, so do entries with no
-    // open request, until the joining one fits; without any, the map grows.
     for (const [stale, candidate] of ownedWaits) {
       const idle = now - candidate.lastSeen;
       if (
@@ -205,7 +185,6 @@ export async function startHostedAdapter(options: {
     entry.lastSeen = performance.now();
     ownedWaits.set(key, entry);
   };
-  /** Identical selections under one credential share this hash. */
   const selectionKey = (
     credential: string,
     choice: { type: string; id: string; releaseId: string },
@@ -263,12 +242,11 @@ export async function startHostedAdapter(options: {
   const rejected = (error: unknown) =>
     error instanceof HttpFailure &&
     (error.code === "unauthenticated" || error.code === "permission_denied");
-  // Parsed as routing parses it, so dot segments cannot escape a link's limit.
+  // SAFETY: parse as routing does so dot segments cannot escape a link's limit.
   const personalRoute = (target = "/") => {
     const match = URL.canParse(target, primaryOrigin)
       ? /^\/s\/([^/]+)\/([a-z]*)/.exec(new URL(target, primaryOrigin).pathname)
       : null;
-    // Status clips never contact Engine, and HLS players give up on a 4xx.
     if (
       !match?.[1] ||
       !credentialPattern.test(match[1]) ||
@@ -291,9 +269,6 @@ export async function startHostedAdapter(options: {
     const controller = new AbortController();
     let lease: Lease | undefined;
     const route = personalRoute(request.url);
-    // None of these contacts Engine. Refusing liveness would make ingress drop
-    // the backend, and the Web player abandons playback when its HEAD probe of
-    // the selected media fails.
     if (
       request.method !== "HEAD" &&
       request.method !== "OPTIONS" &&
@@ -425,7 +400,6 @@ export async function startHostedAdapter(options: {
       const discovery = createDiscovery();
       const playRoute =
         /^\/play\/(movie|series)\/([^/]+)\/([^/]+)\.(?:mp4|m3u8)$/.exec(path);
-      // A season pack selection carries the episode it plays.
       const statusRoute =
         /^\/status\/([1-9][0-9]{0,18})(?:\/([1-9][0-9]{0,3})\/([1-9][0-9]{0,3}))?\.(?:mp4|m3u8)$/.exec(
           path,
@@ -451,14 +425,9 @@ export async function startHostedAdapter(options: {
         return fail("not_found");
       if (playRoute || statusRoute) {
         const hls = path.endsWith(".m3u8");
-        // The pinned Web client's manifest request times out after 30 seconds,
-        // redirects included, and then retries the selected URL, rejoining its
-        // selection until the pending limit. Each HLS window ends before that,
-        // even while the selection's submission runs on.
         const timing = hls
           ? { ...playbackWait, windowMs: playbackWait.hlsWindowMs }
           : playbackWait;
-        // The pinned player probes content type with HEAD before consuming the selected media URL.
         if (request.method === "HEAD") {
           response
             .writeHead(200, {
@@ -497,15 +466,9 @@ export async function startHostedAdapter(options: {
         const fileId = choice?.releaseId.startsWith(ownedPrefix)
           ? (ownedFileId(choice.releaseId) ?? fail("invalid_request"))
           : undefined;
-        // Reads and polling stop when this window ends, as waiting for a new
-        // submission does.
         const waiting = new AbortController();
         const windowEnd = setTimeout(() => waiting.abort(), timing.windowMs);
         const reading = AbortSignal.any([controller.signal, waiting.signal]);
-        // A video already in the account needs no submission, transfer or
-        // status URL. Its first read keeps the request deadline; while put.io
-        // prepares it, an HLS selection waits out the window and continues at
-        // its own URL until the pending limit.
         if (choice && fileId !== undefined) {
           const owned = { type: choice.type, id: choice.id, fileId };
           const key = selectionKey(credential, choice);
@@ -514,10 +477,6 @@ export async function startHostedAdapter(options: {
           let result: PlaybackResult;
           let waited: { since: number; lastSeen: number } | undefined;
           try {
-            // Failing a waiting selection would end playback on a 4xx or
-            // restart the wait on a 5xx, so a failed read holds the rest of
-            // the window and the next window reads again. A continuation, or
-            // the player's retry while the wait is remembered, already waits.
             let held = false;
             result = await resolve().catch((error: unknown) => {
               if (
@@ -530,7 +489,6 @@ export async function startHostedAdapter(options: {
               return { status: "pending" } satisfies PlaybackResult;
             });
             if (hls && "status" in result && result.status === "pending") {
-              // As for a download, the later deadline leaves room to redirect.
               clearTimeout(deadline);
               deadline = setTimeout(
                 expire,
@@ -577,7 +535,6 @@ export async function startHostedAdapter(options: {
             )
               location = `${base}${path}?wait=${Number(continuation) + 1}`;
             else {
-              // Selecting the row again waits again.
               if (waited) waited.since = performance.now();
               location = `${base}/notice/preparing.${hls ? "m3u8" : "mp4"}`;
             }
@@ -585,7 +542,6 @@ export async function startHostedAdapter(options: {
           response.writeHead(302, { Location: location }).end();
           return;
         }
-        // The later deadline leaves room to redirect.
         clearTimeout(deadline);
         deadline = setTimeout(expire, timing.windowMs + 10_000);
         let transferId: bigint | undefined;
@@ -612,15 +568,11 @@ export async function startHostedAdapter(options: {
               return;
             }
             if (!shared) {
-              // The submission holds its own unit, so reconnecting clients
-              // cannot run more Engine work for a link than its limit.
               const unit = admission.acquire(credential);
               if (typeof unit === "string") {
                 refuse(response, unit, true);
                 return;
               }
-              // A running submission may have no open request between a
-              // continuation and its follow-up, so only settled ones go.
               for (const [stale, candidate] of submissions)
                 if (
                   submissions.size >= 256 &&
@@ -628,8 +580,6 @@ export async function startHostedAdapter(options: {
                   candidate.settled
                 )
                   forget(stale);
-              // The submission outlives any single client and window. An
-              // interrupted submission may still have created the transfer.
               const signal = AbortSignal.any([
                 shutdown.signal,
                 AbortSignal.timeout(submissionBudgetMs),
@@ -659,7 +609,6 @@ export async function startHostedAdapter(options: {
                   created.settled = true;
                   created.failed = true;
                   unit.release();
-                  // A failure no client still waits on is not reused.
                   if (created.users === 0 && submissions.get(key) === created)
                     forget(key);
                 },
@@ -679,8 +628,6 @@ export async function startHostedAdapter(options: {
                 entry.expiry.unref();
               }
             };
-            // A window that ends first continues at this URL, which rejoins
-            // the same submission.
             const submitted = await Promise.race([
               entry.submission,
               aborted(reading),
@@ -710,7 +657,6 @@ export async function startHostedAdapter(options: {
             );
         } catch (error) {
           if (rejected(error)) result = { status: "reconnect" };
-          // Search no longer lists the release, or its indexers failed.
           else if (
             hls &&
             playRoute &&
@@ -801,7 +747,6 @@ export async function startHostedAdapter(options: {
           ? await run(library.meta(input).pipe(Effect.provide(layer)))
           : await run(discovery.meta(input).pipe(Effect.provide(layer)));
         if (!result.meta) return fail("not_found");
-        // Undated discovery episodes omit `released`, which DefinitelyTyped requires.
         return { meta: result.meta as MetaDetail };
       });
       builder.defineStreamHandler(async (input) => {
@@ -860,8 +805,6 @@ export async function startHostedAdapter(options: {
         if (Object.hasOwn(extra, key)) return fail("invalid_request");
         extra[key] = value;
       }
-      // The SDK runtime takes positional arguments; its DefinitelyTyped signature takes one object.
-      // Keep HTTP completion here so a canceled SDK handler cannot write after the deadline response.
       const result: unknown = await Reflect.apply(addon.get, addon, [
         route[1],
         type,
@@ -877,7 +820,6 @@ export async function startHostedAdapter(options: {
           : controller.signal.aborted
             ? "deadline_exceeded"
             : "unavailable";
-      // HLS players give up on selected media after a 4xx; a 5xx they retry.
       const code =
         route.media && failed === "resource_exhausted" ? "unavailable" : failed;
       json(response, status(code), { error: code });
@@ -909,7 +851,6 @@ export async function startHostedAdapter(options: {
   let closing: Promise<void> | undefined;
   return {
     origin: primaryOrigin,
-    /** The bound listener, which differs from `origin` behind an ingress. */
     listenOrigin,
     close: () =>
       (closing ??= new Promise<void>((resolve, reject) => {

@@ -2,8 +2,6 @@ import { Context, Effect, Layer, Schema } from "effect";
 import { engineTimeout } from "./discovery-engine.ts";
 import { createEngineRpc, EngineError, type EngineAuth } from "./engine.ts";
 
-// Engine finishes a shared add within 20 seconds even after its caller leaves,
-// so waiting slightly longer receives the outcome instead of losing it.
 export const addTransferTimeoutMs = 21_000;
 
 const PositiveId = Schema.BigInt.check(
@@ -89,7 +87,6 @@ const TransferUrl = Schema.String.check(
   }),
 );
 
-/** Release info is present only in listings that asked for it. */
 export type AcquisitionFile = typeof ReleaseFile.Type;
 export type AcquiredVideo = AcquisitionFile & {
   parentId: bigint;
@@ -112,19 +109,16 @@ export class AcquisitionEngine extends Context.Service<
   }
 >()("chill-stremio/AcquisitionEngine") {}
 
-/** A transfer result too large, deep or slow to list completely. */
 export class TransferTreeLimit extends Schema.TaggedError<TransferTreeLimit>()(
   "TransferTreeLimit",
   {},
 ) {}
 
-/** A finished download still holds a video put.io has not typed yet. */
 export class TransferFilesUntyped extends Schema.TaggedError<TransferFilesUntyped>()(
   "TransferFilesUntyped",
   {},
 ) {}
 
-// put.io types a new file as a plain file for its first seconds.
 const untypedVideo = (file: { fileType: string; name: string }) =>
   file.fileType === "FILE" &&
   /\.(avi|m4v|mkv|mov|mp4|ts|webm|wmv)$/i.test(file.name);
@@ -154,8 +148,6 @@ const decodeTransfer = Effect.fn("Acquisition.decodeTransfer")(function* (
   const { errorMessage, ...fields } = transfer;
   return {
     ...fields,
-    // Engine counts a transfer with a file as finished, but put.io is still
-    // moving its files in while it reports COMPLETING.
     isFinished: fields.isFinished && fields.status !== "COMPLETING",
     failed: errorMessage.trim() !== "",
   };
@@ -195,7 +187,6 @@ export function acquisitionEngineLayer(configuration: EngineAuth) {
             input,
           ).pipe(Effect.mapError(invalidConfig));
           const timeoutMs = yield* engineTimeout(addTransferTimeoutMs);
-          // Once submitted, even a transport/decoding failure can mean the provider accepted it.
           return yield* decodeTransfer(
             yield* rpc.call((options) =>
               rpc.client.addTransfer({ url }, { ...options, timeoutMs }),

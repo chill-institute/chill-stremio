@@ -49,13 +49,11 @@ export type StatusMediaKind = keyof typeof statusMessages;
 export const statusMediaKinds = Object.keys(
   statusMessages,
 ) as StatusMediaKind[];
-/** Legacy `.mp4` clips, and HLS clips: a VOD playlist with one MPEG-TS segment. */
 export type StatusMediaFormat = "mp4" | "m3u8" | "ts";
 export type StatusMedia = ReadonlyMap<
   StatusMediaKind,
   Readonly<Record<StatusMediaFormat, Buffer>>
 >;
-/** Players return to the stream list when a clip ends, so HLS clips stay short. */
 export const statusClipSeconds = 5;
 export const statusPlaylist = (kind: StatusMediaKind) =>
   [

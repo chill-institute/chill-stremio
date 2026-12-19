@@ -1,19 +1,12 @@
 import { createHash } from "node:crypto";
 
 export type Lease = { release(): void };
-/** Which limit refused a unit: the whole process or one add-on link. */
 export type Refusal = "total" | "link";
 
-/**
- * Counts units of open work for the process and for each add-on link. Links
- * are keyed by a hash of their credential, and a link's entry is deleted when
- * its last unit is released, so the map never outgrows `total` entries.
- */
 export function createAdmission(limits: { total: number; perLink: number }) {
   let used = 0;
   const links = new Map<string, number>();
   return {
-    /** Links currently holding at least one unit. */
     get links() {
       return links.size;
     },

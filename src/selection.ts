@@ -28,35 +28,26 @@ export type Submission =
   | { transferId: bigint; episode?: SeasonEpisode }
   | { status: "unknown" | "reconnect" | "release-unavailable" };
 
-/** Clips for the Engine refusals that leave no transfer behind. */
 const refusalClips = {
-  // The link's download folder is gone; a new link binds an existing one.
   stremio_folder_missing: "reconnect",
   putio_rate_limited: "release-unavailable",
   invalid_transfer_url: "release-unavailable",
 } as const;
 
-/** Long enough to resolve the target, find the release and receive Engine's shared add. */
 export const submissionBudgetMs =
   2 * discoveryBudgetMs + addTransferTimeoutMs + responseReserveMs;
 
-/** How long a listing waits for its optional lookups once its release rows are ready. */
 const lookupGraceMs = 500;
-/** The least time a listing gives the owned-video lookup, so a fast release search cannot cut it short. */
 const lookupFloorMs = 2_000;
-/** Engine's season lookup takes seconds with its caches cold, so it gets a later floor. */
 const seasonLookupFloorMs = 5_000;
 
-/** Release IDs with this prefix play a video already in the account, by file ID. */
 export const ownedPrefix = "owned:";
-/** The file ID an owned release ID names, if it is well formed. */
 export function ownedFileId(releaseId: string) {
   if (!/^owned:[1-9][0-9]{0,18}$/.test(releaseId)) return undefined;
   const id = BigInt(releaseId.slice(ownedPrefix.length));
   return id <= 9223372036854775807n ? id : undefined;
 }
 
-// A late or failed optional lookup leaves its rows out.
 const withinGrace = Effect.fn("Selection.withinGrace")(function* <A>(
   lookup: Fiber.Fiber<A> | undefined,
   startedAt: number,
@@ -71,7 +62,6 @@ const withinGrace = Effect.fn("Selection.withinGrace")(function* <A>(
   return Option.getOrUndefined(result);
 });
 
-/** Stremio release rows and selected-media playback for one add-on base URL. */
 export function createSelection(options: { base: string }) {
   const discovery = createDiscovery();
   const selectionUrl = (type: string, id: string, releaseId: string) =>
@@ -93,7 +83,6 @@ export function createSelection(options: { base: string }) {
           )
         : undefined;
     const subject = yield* discovery.subject(target);
-    // Started before Search, so the account lookup runs alongside it.
     const owned = Option.isSome(subject)
       ? yield* discovery.ownedVideos(subject.value).pipe(
           Effect.orElseSucceed(() => []),
@@ -159,7 +148,7 @@ export function createSelection(options: { base: string }) {
         transferId: transfer.id,
         episode: release.episode,
       })),
-      // A lost response may still have created the transfer, so it is never retried.
+      // SAFETY: a lost response may still have created the transfer, so never retry it.
       Effect.catch((error) =>
         ["unauthenticated", "permission_denied", "invalid_config"].includes(
           error.code,
@@ -171,7 +160,6 @@ export function createSelection(options: { base: string }) {
       ),
     );
   });
-  /** A season pack selection plays only the video Engine names as its episode. */
   const status = Effect.fn("Selection.status")(function* (
     transferId: bigint,
     episode?: SeasonEpisode,
@@ -214,7 +202,6 @@ export function createSelection(options: { base: string }) {
     });
     const url = playback.streams[0]?.url;
     if (url) return { url } satisfies PlaybackResult;
-    // Each read of a file put.io must convert asks again; the request is idempotent.
     const state =
       playback.state === "convertible"
         ? (yield* startConversion(file.id)).case
@@ -223,18 +210,12 @@ export function createSelection(options: { base: string }) {
       status: state === "pending" ? "pending" : "unavailable",
     } satisfies PlaybackResult;
   });
-  /**
-   * A video already in the account plays without a transfer. One that put.io
-   * must convert starts converting; until put.io has prepared a video, it
-   * resolves as pending.
-   */
   const owned = Effect.fn("Selection.owned")(function* (input: {
     type: string;
     id: string;
     fileId: bigint;
   }) {
     const { fileId } = input;
-    // A library row names its own file; any other row names the page listing it.
     if (input.id.startsWith("chill:file:")) {
       if (input.type !== "movie" || input.id !== `chill:file:${fileId}`)
         return yield* new LibraryError({ code: "invalid_request" });
@@ -256,7 +237,6 @@ export function createSelection(options: { base: string }) {
         : { status: playback.case }
     ) satisfies PlaybackResult;
   });
-  /** The selection that plays a library file through `owned`. */
   const libraryUrl = (fileId: bigint) =>
     selectionUrl("movie", `chill:file:${fileId}`, `${ownedPrefix}${fileId}`);
   return { streams, submit, status, owned, libraryUrl };

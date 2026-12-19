@@ -13,7 +13,6 @@ export const configureAssets = new Map(
   ]),
 );
 
-// Static port of chill-web's AuthPage, FullscreenCenter and Button primitives.
 const styles = `
 :root {
   color-scheme: light dark;
