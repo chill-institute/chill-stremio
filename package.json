@@ -10,8 +10,6 @@
     "fixture:serve": "node harness/serve.ts",
     "hls:smoke": "node harness/hls-smoke.ts",
     "cleanup": "node harness/cleanup.ts",
-    "format": "vp fmt",
-    "format:check": "vp fmt --check",
     "native:android:setup": "node harness/native/android.ts setup",
     "native:android:probe": "node harness/native/android.ts probe",
     "native:desktop:probe": "node harness/native/desktop.ts",
