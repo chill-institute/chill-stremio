@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  SearchCompletion,
+  SearchWait,
+} from "@chill-institute/contracts/chill/v4/api_pb";
 import { Schema } from "effect";
 import { test, vi } from "vite-plus/test";
 import { redactCredentials } from "../src/credential.ts";
@@ -1374,6 +1378,52 @@ test("ordinary Stremio movie and episode cards offer read-only chill release sea
       "Independent film 2024",
       "Independent series S01E02",
     ]);
+    assert.equal(f.state.addCount, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("Stremio stream and release listings request fastest search wait", async () => {
+  const f = await fixture();
+  try {
+    const stream = await fetch(`${f.base()}/stream/movie/tt1234567.json`);
+    assert.equal(stream.status, 200);
+    assert.equal((await decode(stream, Streams)).streams.length, 1);
+    const catalog = await fetch(
+      `${f.base()}/catalog/movie/discover-releases/search=independent.json`,
+    );
+    assert.equal(catalog.status, 200);
+    assert.equal((await decode(catalog, Catalog)).metas.length, 1);
+    assert.deepEqual(f.searchWaits, [SearchWait.FASTEST, SearchWait.FASTEST]);
+    assert.equal(f.state.addCount, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("exact release resolution requests all search wait", async () => {
+  const f = await fixture();
+  try {
+    const url = await releaseSelection(f);
+    f.searchWaits.length = 0;
+    const selected = await fetch(url, { redirect: "manual" });
+    assert.equal(selected.status, 302);
+    assert.deepEqual(f.searchWaits, [SearchWait.ALL]);
+    assert.equal(f.state.addCount, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test("partial search listings treat omitted trackers as successful", async () => {
+  const f = await fixture();
+  try {
+    f.state.searchCompletion = SearchCompletion.PARTIAL;
+    const response = await fetch(`${f.base()}/stream/movie/tt1234567.json`);
+    assert.equal(response.status, 200);
+    assert.equal((await decode(response, Streams)).streams.length, 1);
+    assert.deepEqual(f.searchWaits, [SearchWait.FASTEST]);
     assert.equal(f.state.addCount, 0);
   } finally {
     await f.close();

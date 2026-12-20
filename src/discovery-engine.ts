@@ -6,6 +6,7 @@ import type {
   GetTVShowSeasonResponse,
   GetTVShowSeasonDownloadsResponse,
   SearchResponse,
+  SearchWait,
 } from "@chill-institute/contracts/chill/v4/api_pb";
 import { Clock, Context, Effect, Layer } from "effect";
 import { movieMetadata } from "./cinemeta.ts";
@@ -35,7 +36,10 @@ export class DiscoveryEngine extends Context.Service<
       imdbId: string,
       seasonNumber: number,
     ): Effect.Effect<GetTVShowSeasonDownloadsResponse, EngineError>;
-    search(query: string): Effect.Effect<SearchResponse, EngineError>;
+    search(
+      query: string,
+      wait: SearchWait,
+    ): Effect.Effect<SearchResponse, EngineError>;
     findOwnedVideos(request: {
       title: string;
       year: number;
@@ -100,8 +104,8 @@ export function discoveryEngineLayer(configuration: EngineAuth) {
               options,
             ),
           ),
-        search: (query) =>
-          call((options) => rpc.client.search({ query }, options)),
+        search: (query, wait) =>
+          call((options) => rpc.client.search({ query, wait }, options)),
         findOwnedVideos: (request) =>
           call((options) => rpc.client.findOwnedVideos(request, options)),
       });

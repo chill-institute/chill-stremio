@@ -7,7 +7,9 @@ import {
   GetTVShowDetailResponseSchema,
   GetTVShowSeasonResponseSchema,
   GetTVShowSeasonDownloadsResponseSchema,
+  SearchCompletion,
   SearchResponseSchema,
+  SearchWait,
   MovieSchema,
   TVShowSeasonSchema,
 } from "@chill-institute/contracts/chill/v4/api_pb";
@@ -51,6 +53,7 @@ const release = {
 const discovery = createDiscovery();
 function fixture() {
   const calls: string[] = [];
+  const searches: { query: string; wait: SearchWait }[] = [];
   const movies = create(GetMoviesResponseSchema, { movies: [movie] });
   const shows = create(GetTVShowsResponseSchema, { shows: [show] });
   const detail = create(GetTVShowDetailResponseSchema, {
@@ -111,9 +114,10 @@ function fixture() {
         calls.push(`season-downloads:${id}:${number}`);
         return create(GetTVShowSeasonDownloadsResponseSchema);
       }),
-    search: (query) =>
+    search: (query, wait) =>
       Effect.sync(() => {
         calls.push(`search:${query}`);
+        searches.push({ query, wait });
         return create(SearchResponseSchema, { query, results: [release] });
       }),
     findOwnedVideos: (request) =>
@@ -124,6 +128,7 @@ function fixture() {
   });
   return {
     calls,
+    searches,
     movies,
     shows,
     detail,
@@ -704,6 +709,90 @@ test("validated magnet releases stay available only to acquisition dispatch", as
       .pipe(Effect.provide(layer)),
   );
   assert.doesNotMatch(JSON.stringify(catalog), /magnet:|urn:btih/);
+});
+
+test("stream listings search with fastest wait and exact release resolution with all", async () => {
+  const f = fixture();
+  const layer = Layer.succeed(DiscoveryEngine, f.service);
+  const run = <A, E>(effect: Effect.Effect<A, E, DiscoveryEngine>) =>
+    Effect.runPromise(effect.pipe(Effect.provide(layer)));
+  const target = {
+    kind: "release" as const,
+    query: "independent",
+    id: release.id,
+  };
+  await run(discovery.releases(target));
+  assert.deepEqual(f.searches, [
+    { query: "independent", wait: SearchWait.FASTEST },
+  ]);
+  await run(
+    discovery.catalog({
+      type: "movie",
+      id: "discover-releases",
+      extra: { search: "independent" },
+    }),
+  );
+  assert.deepEqual(f.searches.at(-1), {
+    query: "independent",
+    wait: SearchWait.FASTEST,
+  });
+  await run(
+    discovery.meta({
+      type: "movie",
+      id: discoveryTargetId(target),
+    }),
+  );
+  assert.deepEqual(f.searches.at(-1), {
+    query: "independent",
+    wait: SearchWait.FASTEST,
+  });
+  await run(discovery.release(target, release.id));
+  assert.deepEqual(f.searches.at(-1), {
+    query: "independent",
+    wait: SearchWait.ALL,
+  });
+});
+
+test("partial search responses omit pending trackers without becoming failures", async () => {
+  const f = fixture();
+  f.service.search = (query) =>
+    Effect.sync(() => {
+      f.calls.push(`search:${query}`);
+      return create(SearchResponseSchema, {
+        query,
+        results: [release],
+        indexerStats: [{ id: "fast", name: "Fast", resultCount: 1, error: "" }],
+        completion: SearchCompletion.PARTIAL,
+      });
+    });
+  const layer = Layer.succeed(DiscoveryEngine, f.service);
+  const target = {
+    kind: "release" as const,
+    query: "independent",
+    id: release.id,
+  };
+  const rows = await Effect.runPromise(
+    discovery.releases(target).pipe(Effect.provide(layer)),
+  );
+  assert.equal(rows[0]?.id, release.id);
+  f.service.search = (query) =>
+    Effect.succeed(
+      create(SearchResponseSchema, {
+        query,
+        indexerStats: [{ id: "fast", name: "Fast", resultCount: 0, error: "" }],
+        completion: SearchCompletion.PARTIAL,
+      }),
+    );
+  const catalog = await Effect.runPromise(
+    discovery
+      .catalog({
+        type: "movie",
+        id: "discover-releases",
+        extra: { search: "independent" },
+      })
+      .pipe(Effect.provide(layer)),
+  );
+  assert.deepEqual(catalog, { metas: [] });
 });
 
 test("failed indexers cannot masquerade as a successful empty release search", async () => {
