@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { SearchWait } from "@chill-institute/contracts/chill/v4/api_pb";
 import { test, vi } from "vite-plus/test";
 import { Effect } from "effect";
 import {
@@ -36,7 +37,8 @@ test("discovery uses ordinary bearer and only existing read RPCs", async () => {
         yield* engine.getTVShowDetail("tt1234567");
         yield* engine.getTVShowSeason("tt1234567", 2);
         yield* engine.getTVShowSeasonDownloads("tt1234567", 2);
-        yield* engine.search("An independent film");
+        yield* engine.search("An independent film", SearchWait.FASTEST);
+        yield* engine.search("Another film", SearchWait.ALL);
         yield* engine.findOwnedVideos({
           title: "An independent film",
           year: 2024,
@@ -73,7 +75,11 @@ test("discovery uses ordinary bearer and only existing read RPCs", async () => {
       },
       {
         path: "/chill.v4.UserService/Search",
-        body: { query: "An independent film" },
+        body: { query: "An independent film", wait: "SEARCH_WAIT_FASTEST" },
+      },
+      {
+        path: "/chill.v4.UserService/Search",
+        body: { query: "Another film", wait: "SEARCH_WAIT_ALL" },
       },
       {
         path: "/chill.v4.UserService/FindOwnedVideos",
@@ -134,7 +140,7 @@ test("discovery RPCs tell Engine the time left before the caller's deadline", as
           yield* engine.getTVShowDetail("tt1234567");
           yield* engine.getTVShowSeason("tt1234567", 2);
           yield* engine.getTVShowSeasonDownloads("tt1234567", 2);
-          yield* engine.search("An independent film");
+          yield* engine.search("An independent film", SearchWait.FASTEST);
           yield* engine.findOwnedVideos({
             title: "An independent film",
             year: 2024,
@@ -155,7 +161,7 @@ test("a spent discovery deadline fails without contacting Engine", async () => {
   await withTimeoutRecorder(async (baseUrl, timeouts) => {
     const failure = await Effect.runPromise(
       Effect.flatMap(DiscoveryEngine, (engine) =>
-        engine.search("An independent film"),
+        engine.search("An independent film", SearchWait.FASTEST),
       ).pipe(
         Effect.provide(
           discoveryEngineLayer({ baseUrl, token: "fixture-chill-token" }),

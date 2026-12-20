@@ -1,5 +1,9 @@
 import { Buffer } from "node:buffer";
 import { Clock, Effect, Option, Schema } from "effect";
+import {
+  SearchCompletion,
+  SearchWait,
+} from "@chill-institute/contracts/chill/v4/api_pb";
 import type { Manifest, MetaDetail, MetaVideo } from "stremio-addon-sdk";
 import { DiscoveryDeadline, DiscoveryEngine } from "./discovery-engine.ts";
 import { EngineError } from "./engine.ts";
@@ -77,6 +81,11 @@ const Artwork = Schema.Union([Schema.Literal(""), Https]);
 const Rating = Schema.Number.check(
   Schema.isBetween({ minimum: 0, maximum: 10 }),
 );
+const Completion = Schema.Literals([
+  SearchCompletion.UNSPECIFIED,
+  SearchCompletion.FINAL,
+  SearchCompletion.PARTIAL,
+]);
 const Metadata = {
   title: Title,
   year: Count,
@@ -447,7 +456,10 @@ export function createDiscovery() {
       }),
     )(yield* engine.getTVShows())).shows;
   });
-  const search = Effect.fn("Discovery.search")(function* (query: string) {
+  const search = Effect.fn("Discovery.search")(function* (
+    query: string,
+    wait: SearchWait,
+  ) {
     yield* Schema.decodeUnknownEffect(Query)(query).pipe(
       Effect.mapError(invalidRequest),
     );
@@ -462,8 +474,9 @@ export function createDiscovery() {
           Schema.isMaxLength(5000),
           Schema.makeFilter(uniqueIds),
         ),
+        completion: Schema.optionalKey(Completion),
       }),
-    )(yield* engine.search(query));
+    )(yield* engine.search(query, wait));
     if (response.query !== query) return yield* invalidResponse();
     const incomplete = response.indexerStats.some(
       (stat) => stat.error.trim() !== "",
@@ -657,6 +670,7 @@ export function createDiscovery() {
   });
   const candidates = Effect.fn("Discovery.candidates")(function* (
     input: DiscoveryTarget,
+    wait: SearchWait,
     resolved?: Option.Option<DiscoverySubject>,
   ): Effect.fn.Return<
     {
@@ -680,7 +694,7 @@ export function createDiscovery() {
           ? `${title}${year ? ` ${year}` : ""}`
           : `${title} S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
     }
-    const { results, incomplete } = yield* search(query);
+    const { results, incomplete } = yield* search(query, wait);
     return {
       releases: results
         .filter((entry) => target.kind !== "release" || entry.id === target.id)
@@ -717,14 +731,19 @@ export function createDiscovery() {
       target: DiscoveryTarget,
       resolved?: Option.Option<DiscoverySubject>,
     ) =>
-      Effect.map(candidates(target, resolved), ({ releases }) =>
-        releases.filter(({ listed }) => listed).map(({ release }) => release),
+      Effect.map(
+        candidates(target, SearchWait.FASTEST, resolved),
+        ({ releases }) =>
+          releases.filter(({ listed }) => listed).map(({ release }) => release),
       ),
     release: Effect.fn("Discovery.release")(function* (
       target: DiscoveryTarget,
       id: string,
     ) {
-      const { releases, incomplete } = yield* candidates(target);
+      const { releases, incomplete } = yield* candidates(
+        target,
+        SearchWait.ALL,
+      );
       const release = releases.find((entry) => entry.release.id === id);
       if (release) return release.release;
       return yield* new EngineError({
@@ -758,7 +777,10 @@ export function createDiscovery() {
       let metas: MetaDetail[];
       if (request.id === "discover-releases") {
         if (!query) return { metas: [] };
-        const results = (yield* search(query)).results.slice(skip, skip + 100);
+        const results = (yield* search(
+          query,
+          SearchWait.FASTEST,
+        )).results.slice(skip, skip + 100);
         const catalog = moviesByImdb(
           results.some((entry) => Schema.is(ImdbId)(entry.imdbId))
             ? yield* movies().pipe(
@@ -853,9 +875,10 @@ export function createDiscovery() {
         };
       }
       if (target.kind === "release") {
-        const candidate = (yield* search(target.query)).results.find(
-          (entry) => entry.id === target.id,
-        );
+        const candidate = (yield* search(
+          target.query,
+          SearchWait.FASTEST,
+        )).results.find((entry) => entry.id === target.id);
         const context = candidate
           ? yield* releaseContext(candidate).pipe(
               Effect.catch((error) =>
