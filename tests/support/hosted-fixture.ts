@@ -75,6 +75,7 @@ export async function fixture(
     timeout: string | string[] | undefined;
   }[] = [];
   const searches: string[] = [];
+  const searchWaits: proto.SearchWait[] = [];
   const listings: { id: bigint; releaseInfo: boolean }[] = [];
   const ownedLookups: {
     title: string;
@@ -142,6 +143,7 @@ export async function fixture(
     }[],
     extraReleases: 0,
     indexerError: "",
+    searchCompletion: undefined as proto.SearchCompletion | undefined,
   };
   const error = (
     response: ServerResponse,
@@ -329,9 +331,15 @@ export async function fixture(
             );
             return;
           }
-          const { query } = fromJsonString(proto.UserSearchRequestSchema, json);
+          const { query, wait } = fromJsonString(
+            proto.UserSearchRequestSchema,
+            json,
+          );
           searches.push(query);
+          searchWaits.push(wait);
           await hold();
+          const partial =
+            state.searchCompletion === proto.SearchCompletion.PARTIAL;
           response.end(
             toJsonString(
               proto.SearchResponseSchema,
@@ -339,7 +347,19 @@ export async function fixture(
                 query,
                 indexerStats: state.indexerError
                   ? [{ id: "slow", name: "Slow", error: state.indexerError }]
-                  : [],
+                  : partial
+                    ? [
+                        {
+                          id: "fast",
+                          name: "Fast",
+                          resultCount: 1,
+                          error: "",
+                        },
+                      ]
+                    : [],
+                ...(state.searchCompletion !== undefined && {
+                  completion: state.searchCompletion,
+                }),
                 results: [
                   {
                     id: state.releaseMissing
@@ -637,6 +657,7 @@ export async function fixture(
   return {
     calls,
     searches,
+    searchWaits,
     listings,
     ownedLookups,
     state,
