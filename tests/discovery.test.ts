@@ -711,20 +711,16 @@ test("validated magnet releases stay available only to acquisition dispatch", as
   assert.doesNotMatch(JSON.stringify(catalog), /magnet:|urn:btih/);
 });
 
-test("stream listings search with fastest wait and exact release resolution with all", async () => {
+test("broad listings search with fastest wait and release lookups with all", async () => {
   const f = fixture();
   const layer = Layer.succeed(DiscoveryEngine, f.service);
   const run = <A, E>(effect: Effect.Effect<A, E, DiscoveryEngine>) =>
     Effect.runPromise(effect.pipe(Effect.provide(layer)));
-  const target = {
-    kind: "release" as const,
-    query: "independent",
-    id: release.id,
-  };
-  await run(discovery.releases(target));
-  assert.deepEqual(f.searches, [
-    { query: "independent", wait: SearchWait.FASTEST },
-  ]);
+  await run(discovery.releases({ kind: "movie", id: movie.id }));
+  assert.deepEqual(f.searches.at(-1), {
+    query: `${movie.title} ${movie.year}`,
+    wait: SearchWait.FASTEST,
+  });
   await run(
     discovery.catalog({
       type: "movie",
@@ -736,6 +732,16 @@ test("stream listings search with fastest wait and exact release resolution with
     query: "independent",
     wait: SearchWait.FASTEST,
   });
+  const target = {
+    kind: "release" as const,
+    query: "independent",
+    id: release.id,
+  };
+  await run(discovery.releases(target));
+  assert.deepEqual(f.searches.at(-1), {
+    query: "independent",
+    wait: SearchWait.ALL,
+  });
   await run(
     discovery.meta({
       type: "movie",
@@ -744,7 +750,7 @@ test("stream listings search with fastest wait and exact release resolution with
   );
   assert.deepEqual(f.searches.at(-1), {
     query: "independent",
-    wait: SearchWait.FASTEST,
+    wait: SearchWait.ALL,
   });
   await run(discovery.release(target, release.id));
   assert.deepEqual(f.searches.at(-1), {
@@ -793,6 +799,29 @@ test("partial search responses omit pending trackers without becoming failures",
       .pipe(Effect.provide(layer)),
   );
   assert.deepEqual(catalog, { metas: [] });
+});
+
+test("unknown future search completion values decode without failing", async () => {
+  const f = fixture();
+  f.service.search = (query) => {
+    const response = create(SearchResponseSchema, {
+      query,
+      results: [release],
+    });
+    response.completion = 99 as SearchCompletion;
+    return Effect.succeed(response);
+  };
+  const target = {
+    kind: "release" as const,
+    query: "independent",
+    id: release.id,
+  };
+  const rows = await Effect.runPromise(
+    discovery
+      .releases(target)
+      .pipe(Effect.provide(Layer.succeed(DiscoveryEngine, f.service))),
+  );
+  assert.equal(rows[0]?.id, release.id);
 });
 
 test("failed indexers cannot masquerade as a successful empty release search", async () => {

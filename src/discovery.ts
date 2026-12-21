@@ -81,10 +81,13 @@ const Artwork = Schema.Union([Schema.Literal(""), Https]);
 const Rating = Schema.Number.check(
   Schema.isBetween({ minimum: 0, maximum: 10 }),
 );
-const Completion = Schema.Literals([
-  SearchCompletion.UNSPECIFIED,
-  SearchCompletion.FINAL,
-  SearchCompletion.PARTIAL,
+const Completion = Schema.Union([
+  Schema.Literals([
+    SearchCompletion.UNSPECIFIED,
+    SearchCompletion.FINAL,
+    SearchCompletion.PARTIAL,
+  ]),
+  Schema.Int,
 ]);
 const Metadata = {
   title: Title,
@@ -732,7 +735,11 @@ export function createDiscovery() {
       resolved?: Option.Option<DiscoverySubject>,
     ) =>
       Effect.map(
-        candidates(target, SearchWait.FASTEST, resolved),
+        candidates(
+          target,
+          target.kind === "release" ? SearchWait.ALL : SearchWait.FASTEST,
+          resolved,
+        ),
         ({ releases }) =>
           releases.filter(({ listed }) => listed).map(({ release }) => release),
       ),
@@ -877,7 +884,7 @@ export function createDiscovery() {
       if (target.kind === "release") {
         const candidate = (yield* search(
           target.query,
-          SearchWait.FASTEST,
+          SearchWait.ALL,
         )).results.find((entry) => entry.id === target.id);
         const context = candidate
           ? yield* releaseContext(candidate).pipe(
