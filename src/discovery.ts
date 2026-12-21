@@ -1,9 +1,6 @@
 import { Buffer } from "node:buffer";
 import { Clock, Effect, Option, Schema } from "effect";
-import {
-  SearchCompletion,
-  SearchWait,
-} from "@chill-institute/contracts/chill/v4/api_pb";
+import { SearchWait } from "@chill-institute/contracts/chill/v4/api_pb";
 import type { Manifest, MetaDetail, MetaVideo } from "stremio-addon-sdk";
 import { DiscoveryDeadline, DiscoveryEngine } from "./discovery-engine.ts";
 import { EngineError } from "./engine.ts";
@@ -81,14 +78,6 @@ const Artwork = Schema.Union([Schema.Literal(""), Https]);
 const Rating = Schema.Number.check(
   Schema.isBetween({ minimum: 0, maximum: 10 }),
 );
-const Completion = Schema.Union([
-  Schema.Literals([
-    SearchCompletion.UNSPECIFIED,
-    SearchCompletion.FINAL,
-    SearchCompletion.PARTIAL,
-  ]),
-  Schema.Int,
-]);
 const Metadata = {
   title: Title,
   year: Count,
@@ -477,7 +466,7 @@ export function createDiscovery() {
           Schema.isMaxLength(5000),
           Schema.makeFilter(uniqueIds),
         ),
-        completion: Schema.optionalKey(Completion),
+        completion: Schema.optionalKey(Schema.Int),
       }),
     )(yield* engine.search(query, wait));
     if (response.query !== query) return yield* invalidResponse();
