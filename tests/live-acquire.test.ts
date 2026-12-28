@@ -1867,8 +1867,10 @@ test("Web completion during an excess charge preserves the receipt and charges o
 test("a transfer larger than the pin stops Stremio Web and is charged", async () => {
   const size = Number(maxBytes) + 5000;
   const run = await runLane(
-    { hops: ["status", "status", "status", "media"], size },
-    { web: fakeWeb({ settleMs: 100 }).web },
+    // Keep the transfer pending until the size watcher stops Web. Once it
+    // starts seeding, cleanup needs a second cancellation to remove it.
+    { hops: ["status"], rest: "status", size },
+    { web: fakeWeb().web },
   );
   assert.ok(Exit.isFailure(run.exit));
   assert.equal(run.receipt.proof.failureStage, "size-exceeded");
