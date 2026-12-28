@@ -3,10 +3,12 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import * as proto from "@chill-institute/contracts/chill/v4/api_pb";
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Exit, Latch, Schema } from "effect";
 import { test, vi } from "vite-plus/test";
+import * as allowance from "../harness/live/allowance.ts";
 import {
   AllowanceFailure,
   readLedger,
@@ -1824,6 +1826,42 @@ test("a Web selection that never reaches media times out and cancels the transfe
     contextClosed: true,
     webClosed: true,
   });
+});
+
+test("Web completion during an excess charge preserves the receipt and charges once", async () => {
+  const size = Number(maxBytes) + 5000;
+  const charging = Latch.makeUnsafe();
+  const webFinished = Latch.makeUnsafe();
+  const charge = allowance.charge;
+  const spy = vi
+    .spyOn(allowance, "charge")
+    .mockImplementation(async (...args) => {
+      charging.openUnsafe();
+      await Effect.runPromise(webFinished.await);
+      await setImmediate();
+      return charge(...args);
+    });
+  try {
+    const { web } = fakeWeb();
+    const run = await runLane(
+      { hops: ["media"], size },
+      {
+        web: (input) =>
+          web(input).pipe(
+            Effect.tap(() => charging.await),
+            Effect.ensuring(webFinished.open),
+            Effect.timeout(2000),
+          ),
+      },
+    );
+    assert.ok(Exit.isFailure(run.exit));
+    assert.equal(run.receipt.proof.failureStage, "size-exceeded");
+    assert.equal(run.receipt.proof.excessCharged, true);
+    assert.equal(spy.mock.calls.length, 1);
+    assert.equal(run.ledger.reservedBytes, seededBytes + size);
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 test("a transfer larger than the pin stops Stremio Web and is charged", async () => {
