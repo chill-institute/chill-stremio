@@ -338,6 +338,8 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
       }
     });
 
+  // Web completion can interrupt the watcher. Finish the ledger write and
+  // record its outcome together, since reconciliation skips a claimed charge.
   const chargeExcess = (size: number) =>
     Effect.gen(function* () {
       proof.sizeExceeded = true;
@@ -349,7 +351,7 @@ export const runAcquisition = Effect.fn("live.runAcquisition")(function* (
         Effect.as(true),
         Effect.orElseSucceed(() => false),
       );
-    });
+    }).pipe(Effect.uninterruptible);
 
   const savedTree = Effect.fn("live.acquire.savedTree")(function* (
     rootId: number,
