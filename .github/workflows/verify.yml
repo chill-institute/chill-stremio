@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
       - run: pnpm install --frozen-lockfile
       - run: mise run verify
       - name: Clean fixture runtime
@@ -30,14 +30,14 @@ jobs:
         run: mise run cleanup
 
       - name: Check release config
-        uses: chill-institute/.github/.github/actions/release@51681b0f4ebfcab692e7313b84ba002306b2860c # v1.2.4
+        uses: chill-institute/.github/.github/actions/release@302d102d97eb20d8464e8b4f7e741fc14788b892 # v1.2.5
         with:
           mode: check
           deps-patch: "true"
 
       - name: Scan pushed range
         if: ${{ !cancelled() }}
-        uses: chill-institute/.github/.github/actions/scan@974c4ccbb0c9bb35a93f1e147fd2862db6ad2adb # v1.2.2
+        uses: chill-institute/.github/.github/actions/scan@302d102d97eb20d8464e8b4f7e741fc14788b892 # v1.2.5
 
   release:
     needs: verify
@@ -55,7 +55,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Tag and release
-        uses: chill-institute/.github/.github/actions/release@51681b0f4ebfcab692e7313b84ba002306b2860c # v1.2.4
+        uses: chill-institute/.github/.github/actions/release@302d102d97eb20d8464e8b4f7e741fc14788b892 # v1.2.5
         with:
           client-id: ${{ vars.CHILL_CI_APP_CLIENT_ID }}
           private-key: ${{ secrets.CHILL_CI_APP_PRIVATE_KEY }}
